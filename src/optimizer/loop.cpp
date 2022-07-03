@@ -1020,7 +1020,7 @@ void loop_parallel(const std::unordered_map<BB *, LoopInfo> &LI, CompileUnit &c,
     new_entry_par->push(
         new BinaryOpInstr(block_size, loop_times, thread_cnt, BinaryOp::DIV));
     new_entry_par->push(new CallInstr(thread_id, c.lib_funcs.at("__create_threads").get(),
-                                      {thread_cnt}, 0));
+                                      {thread_cnt}, 0, 1));
 
     std::vector<Reg> block_offset(THREAD_CNT);
 
@@ -1167,7 +1167,7 @@ void loop_parallel(const std::unordered_map<BB *, LoopInfo> &LI, CompileUnit &c,
 
       new_exit_par[i]->push(new CallInstr(f->new_Reg(),
                                           c.lib_funcs.at("__join_threads").get(),
-                                          {thread_id_imm[i], thread_cnt}, 1));
+                                          {thread_id_imm[i], thread_cnt}, 1, 1));
       new_exit_par[i]->push(new JumpInstr(new_exit));
     }
 

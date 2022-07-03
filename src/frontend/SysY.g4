@@ -2,13 +2,13 @@ grammar SysY;
 
 import CommonLex;
 
-compUnit : (decl | funcDef)* EOF;
+compUnit : (decl | funcDef)+ EOF;
 
 decl : constDecl | varDecl;
 
 constDecl : 'const' bType constDef (',' constDef)* ';' ;
 
-bType: 'int';
+bType: 'int' | 'float';
 
 constDef : Identifier ('[' constExp ']')* '=' constInitVal;
 
@@ -31,7 +31,7 @@ initVal
 
 funcDef : funcType Identifier '(' (funcFParams)? ')' block;
 
-funcType : 'void' | 'int';
+funcType : 'void' | 'int' | 'float';
 
 funcFParams : funcFParam (',' funcFParam)*;
 
@@ -65,7 +65,10 @@ primaryExp
     | number # primaryExp3
     ;
 
-number : IntLiteral;
+number
+    : IntConst
+    | FloatConst
+    ;
 
 unaryExp
     : primaryExp # unary1

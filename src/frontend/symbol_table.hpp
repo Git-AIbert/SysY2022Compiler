@@ -7,14 +7,18 @@
 #include <vector>
 
 #include "common/common.hpp"
-#include "frontend/init_value.hpp"
+//#include "frontend/init_value.hpp"
+//#include "frontend/exp_value.hpp"
 #include "optimizer/ir.hpp"
 
+//类型
 struct Type {
   std::vector<MemSize> array_dims;//每个维度的大小
-  bool is_const, omit_first_dim;
+  bool is_const, omit_first_dim, is_int;//是否为常量，是否省略第一维
 
-  Type();                      // int
+
+  Type();
+  Type(bool is_int);
   bool is_array() const;       // array_dims not empty || omit_first_dim
   Type deref_one_dim() const;  // throw when not array. return the type where
                                // the first dimension is removed
@@ -26,13 +30,14 @@ struct Type {
   MemSize get_index(const std::vector<MemSize> &index);  // call when check_index is true
 
   static const Type UnknownLengthArray;
+  static const Type UnknownLengthFloatArray;
 };
 
 struct StringType {};
 
 //函数接口，包括函数返回值类型，函数参数向量，variadic？？？
 struct FunctionInterface {
-  bool return_value_non_void, variadic;
+  bool return_value_non_void, variadic, return_value_is_int;
   std::vector<std::variant<Type, StringType>> args_type;
 
   FunctionInterface();
@@ -59,6 +64,7 @@ struct VariableTableEntry {
   Type type;//类型
   int arg_id;                       // -1 if not array parameter
   std::vector<int32_t> const_init;  // empty when !type.is_const
+  std::vector<float> const_float_init;
 };
 
 //变量表
@@ -79,4 +85,6 @@ struct VariableTable {
   //注册常量
   void register_const(const std::string &name, IR::MemObject *ir_obj,
                       const Type &type, std::vector<int32_t> init);
+  void register_const(const std::string &name, IR::MemObject *ir_obj,
+                      const Type &type, std::vector<float> init);
 };

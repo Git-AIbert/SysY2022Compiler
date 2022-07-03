@@ -683,7 +683,7 @@ Value Call(Func *fn, std::vector<Value> args) {
   std::vector<Reg> regs;
   for (Value v : args) regs.push_back(v.r);
   Reg r = __f->new_Reg();
-  bb->push(new CallInstr(r, fn, regs, 0));
+  bb->push(new CallInstr(r, fn, regs, 0, 1));
   return Value(r);
 }
 void Return(Value v) { bb->push(new ReturnInstr(v.r, 0)); }

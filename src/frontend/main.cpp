@@ -1,3 +1,9 @@
+//#include <iostream>
+//
+//#include "SysYLexer.h"
+//#include "SysYParser.h"
+//#include "ast_visitor.hpp"
+
 #include <sys/resource.h>
 
 #include <cstdlib>
@@ -19,75 +25,45 @@
 using namespace antlr4;
 using namespace std;
 
-int main(int argc, char *argv[]) {
-  // increase stack size
-  const rlim_t kStackSize = 64L * 1024L * 1024L;
-  struct rlimit rl;
-  int result;
-  result = getrlimit(RLIMIT_STACK, &rl);
-  if (result == 0) {
-    if (rl.rlim_cur < kStackSize) {
-      rl.rlim_cur = kStackSize;
-      result = setrlimit(RLIMIT_STACK, &rl);
-      if (result != 0)
-        std::cerr << "setrlimit failed, use ulimit -s unlimited instead."
-                  << std::endl;
+int main(int argc, const char * argv[]) {
+    ifstream *source = nullptr;
+
+    if (argc == 2){
+        source = new ifstream(argv[1]);
+    }else if(argc < 2){
+        std::cout << "missing input file" << std::endl;
+        return 1;
+    }else{
+        std::cout << "duplicate input file" << std::endl;
+        return 2;
     }
-  }
-
-  //读取文件
-  pair<string, string> filename = parse_arg(argc, argv);
-  ifstream source{filename.first};
-  if (!source.is_open()) {
-    cerr << "cannot open input file\n";
-    return EXIT_FAILURE;
-  }
-
-  //词法分析
-  ANTLRInputStream input(source);
-  SysYLexer lexer(&input);
-  CommonTokenStream tokens(&lexer);
-  //语法分析
-  SysYParser parser(&tokens);
-  parser.setErrorHandler(make_shared<BailErrorStrategy>());
-  SysYParser::CompUnitContext *root = parser.compUnit();
-
-  try {
-    //生成IR
-    IR::CompileUnit ir;
-    ASTVisitor visitor(ir); //ASTVisitor传入ir
-    bool found_main = visitor.visitCompUnit(root); //ir构建
-    if (!found_main) throw MainFuncNotFound();
-    dbg << "```cpp\n" << ir << "```\n";
-    std::cout << ir << std::endl;
-
-    //IR优化
-    optimize_passes(ir);
-
-    //后端
-    string arch = global_config.get_arg("arch", "armv7");
-    if (arch == "armv7") {
-      ARMv7::Program prog(&ir);
-      ARMv7::optimize_before_reg_alloc(&prog);
-      ofstream asm_out{filename.second};
-      prog.gen_asm(asm_out);
-    } else if (arch == "rv32") {
-      if (global_config.disabled_passes.find("loop-parallel") ==
-          global_config.disabled_passes.end()) {
-        cerr << "loop parallel is not supported by rv32 backend yet\n";
-        return EXIT_FAILURE;
-      }
-      RV32::Program prog(&ir);
-      RV32::optimize_before_reg_alloc(&prog);
-      ofstream asm_out{filename.second};
-      prog.gen_asm(asm_out);
-    } else {
-      cerr << "unrecognized architecture\n";
-      return EXIT_FAILURE;
+    
+    if (!source->is_open()){
+        cerr << "cannot open input file\n";
+        return 3;
     }
-    return 0;
-  } catch (SyntaxError &e) {
+    
+    //词法分析
+    ANTLRInputStream input(*source);
+    SysYLexer lexer(&input);
+    CommonTokenStream tokens(&lexer);
+    
+    //语法分析
+    SysYParser parser(&tokens);
+    // parser.setErrorHandler(make_shared<BailErrorStrategy>());
+    SysYParser::CompUnitContext *root = parser.compUnit();
+
+    try{
+        IR::CompileUnit ir;
+        ASTVisitor visitor(ir);
+        visitor.visitCompUnit(root);
+        std::cout << ir << std::endl;
+
+    } catch (SyntaxError &e) {
     cout << "error: " << e.what() << '\n';
     return EXIT_FAILURE;
-  }
+}
+
+    
+    return 0;
 }
