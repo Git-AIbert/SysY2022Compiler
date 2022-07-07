@@ -37,8 +37,7 @@ class ASTVisitor : public SysYBaseVisitor {
     //基本块及其返回指令对的向量
     std::vector<std::pair<IR::Reg, IR::BB *>> return_value;
     //局部变量表向量
-    std::vector<VariableTable *>
-            local_var;  // local var table in current function, clear and destruct on
+    std::vector<VariableTable *> local_var;  // local var table in current function, clear and destruct on
     // finishing processing the function
     //当前局部变量表
     VariableTable *cur_local_table;

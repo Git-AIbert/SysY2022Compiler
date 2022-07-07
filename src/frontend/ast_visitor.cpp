@@ -476,7 +476,7 @@ void ASTVisitor::dfs_var_init(SysYParser::ListInitvalContext *node, const vector
         }
     }
     while (cnt < total_size) {
-        result.emplace_back(0);//未指定的元素初始化为空
+        result.emplace_back();//未指定的元素初始化为空
         ++cnt;
     }
 }
