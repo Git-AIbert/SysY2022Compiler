@@ -50,6 +50,8 @@ class ASTVisitor : public SysYBaseVisitor {
 
     bool cur_bType_is_int, cur_funcType_is_int;
 
+    IR::Reg return_addr;
+
 
     void register_lib_function(std::string name, bool return_non_void,bool return_is_int, std::vector<std::variant<Type, StringType>> params);
     void register_lib_functions();

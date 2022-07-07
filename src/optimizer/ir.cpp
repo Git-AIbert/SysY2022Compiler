@@ -12,7 +12,7 @@ ostream &operator<<(ostream &os, const Printable &r) {
 void Reg::print(ostream &os) const {
   auto f = print_ctx.f;
   if (f)
-    os << f->get_name(*this) << "(" << id << ")";
+    os << f->get_name(*this);
   else
     os << "R[" << id << "]";
 }

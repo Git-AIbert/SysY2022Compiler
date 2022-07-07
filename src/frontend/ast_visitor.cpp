@@ -618,6 +618,16 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
         if (params.size() > 0)
             throw InvalidMainFuncInterface("main function should have no parameters");
     }
+
+    Type type;
+    IR::MemObject *ir_obj = cur_func->scope.new_MemObject("return");
+    cur_bb->push(new IR::LocalVarDef(ir_obj));
+    return_addr = new_reg();
+    IR::Reg zero = new_reg();
+    cur_bb->push(new IR::LoadAddr(return_addr, ir_obj));//start_addr寄存器载入变量首地址
+    cur_bb->push(new IR::LoadConst(zero, 0));//zero寄存器载入0
+    cur_bb->push(new IR::StoreInstr(return_addr, zero));//
+
     return_bb = cur_func->new_BB();//在当前的函数内创建返回基本块
     for (int i = 0; i < static_cast<int>(params.size()); ++i) {
         if (params[i].second.is_array()) {//如果参数是数组
@@ -648,17 +658,18 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
     ctx->block()->accept(this);//访问者访问语句块
     assert(cur_bb != nullptr);//cur_bb是在block创建的一个块，只有return 0的时候才会走着块，否则这个块不可达
     if (return_value_non_void) {//返回值非void
-        IR::Reg zero = new_reg();//新寄存器空间
-        cur_bb->push(new IR::LoadConst(zero, 0));//将0写入寄存器
-        cur_bb->push(new IR::JumpInstr(return_bb));//跳转到返回基本块
-        return_value.emplace_back(zero, cur_bb);//为返回块的phi指令做准备，return_value为返回块phi指令的（基本块，值）对
+//        IR::Reg zero = new_reg();//新寄存器空间
+//        cur_bb->push(new IR::LoadConst(zero, 0));//将0写入寄存器
+//        cur_bb->push(new IR::JumpInstr(return_bb));//跳转到返回基本块
+//        return_value.emplace_back(zero, cur_bb);//为返回块的phi指令做准备，return_value为返回块phi指令的（基本块，值）对
         IR::Reg ret_value = cur_func->new_Reg();//当前函数内新建一个寄存器，作为phi指令的左值
         IR::PhiInstr *inst = new IR::PhiInstr(ret_value);//phi指令的左值
         inst->uses = return_value;//phi指令的（基本块，值）对
-        return_bb->push(inst);//将phi指令放入返回基本块
+//        return_bb->push(inst);//将phi指令放入返回基本块
+        return_bb->push(new IR::LoadInstr(ret_value, return_addr));
         return_bb->push(new IR::ReturnInstr(ret_value, false));//返回基本块内添加ret指令，设置为不忽略返回值
     } else {//返回值为void，return 0
-        cur_bb->push(new IR::JumpInstr(return_bb));//将返回基本块作为跳转指令的目标
+//        cur_bb->push(new IR::JumpInstr(return_bb));//将返回基本块作为跳转指令的目标
         IR::Reg ret_value = cur_func->new_Reg();
         return_bb->push(new IR::LoadConst(ret_value, 0));//将0加载到为返回值准备的寄存器
         return_bb->push(new IR::ReturnInstr(ret_value, true));//返回基本块添加ret指令，设置为忽略返回值
@@ -708,7 +719,8 @@ antlrcpp::Any ASTVisitor::visitBlock(SysYParser::BlockContext *ctx) {
 }
 
 antlrcpp::Any ASTVisitor::visitBlockItem(SysYParser::BlockItemContext *ctx) {
-    return visitChildren(ctx);
+    CaseNot(IR::ControlInstr, cur_bb->back()) return visitChildren(ctx);
+    return nullptr;
 }
 
 antlrcpp::Any ASTVisitor::visitAssignment(SysYParser::AssignmentContext *ctx) {
@@ -763,7 +775,7 @@ antlrcpp::Any ASTVisitor::visitIfStmt1(SysYParser::IfStmt1Context *ctx) {
     IR::BB *out = new_BB();//创建新基本块
     cur_local_table = parent;//恢复进入语句之前的符号表，即恢复原来的作用域
     cur_bb = out;//切换当前的基本块为新基本块
-    true_end->push(new IR::JumpInstr(out));//在结束基本块最后添加跳转指令到新基本块
+    CaseNot(IR::ControlInstr, true_end->back()) true_end->push(new IR::JumpInstr(out));//在结束基本块最后添加跳转指令到新基本块
     for (IR::BB **i : cond.true_list) (*i) = true_entry;//将所有的真跳转待填充列表填充为true_entry
     for (IR::BB **i : cond.false_list) (*i) = out;//将所有的假跳转待填充列表填充为out
     return nullptr;
@@ -793,8 +805,8 @@ antlrcpp::Any ASTVisitor::visitIfStmt2(SysYParser::IfStmt2Context *ctx) {
     //添加控制流指令
     for (IR::BB **i : cond.true_list) (*i) = true_entry;
     for (IR::BB **i : cond.false_list) (*i) = false_entry;
-    true_end->push(new IR::JumpInstr(out));
-    false_end->push(new IR::JumpInstr(out));
+    CaseNot(IR::ControlInstr, true_end->back()) true_end->push(new IR::JumpInstr(out));
+    CaseNot(IR::ControlInstr, false_end->back()) false_end->push(new IR::JumpInstr(out));
     return nullptr;
 }
 
@@ -816,7 +828,7 @@ antlrcpp::Any ASTVisitor::visitWhileStmt(SysYParser::WhileStmtContext *ctx) {
     continue_target.pop_back();//弹出continue栈
     //处理出口块
     IR::BB *body_end = cur_bb;
-    body_end->push(new IR::JumpInstr(jump_back));
+    CaseNot(IR::ControlInstr, body_end->back()) body_end->push(new IR::JumpInstr(jump_back));
     jump_back->push(new IR::JumpInstr(cond_entry));
     cur_bb = out;
     cur_local_table = parent;
@@ -866,7 +878,7 @@ antlrcpp::Any ASTVisitor::visitReturnStmt(SysYParser::ReturnStmtContext *ctx) {
             cur_bb->push(new IR::JumpInstr(return_bb));
         }
     }
-    cur_bb = new_BB();  // unreachable block;
+//    cur_bb = new_BB();  // unreachable block;
     return nullptr;
 }
 
