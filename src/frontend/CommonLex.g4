@@ -2,6 +2,7 @@ lexer grammar CommonLex;
 
 // keyword
 Int : 'int';
+Float : 'float';
 Void: 'void';
 Const: 'const';
 Return : 'return';
@@ -9,9 +10,8 @@ If : 'if';
 Else : 'else';
 For : 'for';
 While : 'while';
-Do : 'do';
 Break : 'break';
-Continue : 'continue'; 
+Continue : 'continue';
 
 // operator
 Lparen : '(' ;
@@ -43,10 +43,21 @@ GE : '>=';
 
 
 // integer, identifier
-IntLiteral
-    : [0-9]+
+IntConst
+    : [1-9][0-9]*
+    | '0'[0-7]*
     | '0x'[0-9a-fA-F]+
     | '0X'[0-9a-fA-F]+
+    ;
+
+FloatConst
+    : ([0-9]*'.'[0-9]+|[0-9]+'.') Exp?
+    | [0-9]+ Exp
+    ;
+
+fragment
+Exp
+    : [eE] [+-]? [0-9]+
     ;
 
 Identifier
@@ -58,7 +69,7 @@ STRING : '"'(ESC|.)*?'"';
 fragment
 ESC : '\\"'|'\\\\';
 
-WS : 
+WS :
     [ \t\r\n] -> skip
     ;
 

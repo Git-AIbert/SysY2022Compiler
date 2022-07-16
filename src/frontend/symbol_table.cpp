@@ -7,7 +7,9 @@ using std::string;
 using std::unique_ptr;
 using std::vector;
 
-Type::Type() : is_const(false), omit_first_dim(false) {}
+Type::Type() : is_const(false), omit_first_dim(false), is_int(true) {}
+
+Type::Type(bool is_int) :  is_const(false), omit_first_dim(false), is_int(is_int){}
 
 bool Type::is_array() const { return array_dims.size() > 0 || omit_first_dim; }
 
@@ -61,23 +63,32 @@ bool Type::check_index(const vector<MemSize> &index) {
   return true;
 }
 
-MemSize Type::get_index(const vector<MemSize> &index) {
-  MemSize step = 1, ret = 0;
-  size_t next = array_dims.size() - 1;
-  for (size_t i = index.size() - 1; i < index.size(); --i) {
-    ret += index[i] * step;
-    if (next < array_dims.size()) {
-      step *= array_dims[next];
-      --next;
+//将Type视为为一维数组，index转化为数组的下标
+MemSize Type::get_index(const vector<MemSize> &index) {//index=1,2
+  MemSize step = 1, ret = 0;//step步长，初始为1
+  size_t next = array_dims.size() - 1;//设array_dims=2,3，则next=1
+  for (size_t i = index.size() - 1; i < index.size(); --i) {//i=1   i=0
+    ret += index[i] * step;//ret=2  ret=5，从基本类型开始往上加
+    if (next < array_dims.size()) {//1<2    0<2
+      step *= array_dims[next];//step*=3    step*=2
+      --next;//next=0   next=18446744073709551615
     }
   }
-  return ret;
+  return ret;//ret=5，也就是说a[1][2]是a1[2][3]的下标为5的元素
 }
 
 const Type Type::UnknownLengthArray = []() {
   Type type;
+  type.is_int = true;
   type.omit_first_dim = true;
   return type;
+}();
+
+const Type Type::UnknownLengthFloatArray = []() {
+    Type type;
+    type.is_int = false;
+    type.omit_first_dim = true;
+    return type;
 }();
 
 FunctionInterface::FunctionInterface() : variadic(false) {}
@@ -100,6 +111,7 @@ void FunctionTable::register_func(const string &name, IR::Func *ir_func,
 
 VariableTable::VariableTable(VariableTable *_parent) : parent(_parent) {}
 
+//查找
 VariableTableEntry *VariableTable::resolve(const string &name) {
   auto it = mapping.find(name);
   if (it != mapping.end())
@@ -108,6 +120,7 @@ VariableTableEntry *VariableTable::resolve(const string &name) {
     return nullptr;
 }
 
+//递归查找
 VariableTableEntry *VariableTable::recursively_resolve(const string &name) {
   auto it = mapping.find(name);
   if (it != mapping.end()) return it->second.get();
@@ -115,8 +128,8 @@ VariableTableEntry *VariableTable::recursively_resolve(const string &name) {
   return nullptr;
 }
 
-void VariableTable::register_var(const string &name, IR::MemObject *ir_obj,
-                                 const Type &type) {
+//注册变量
+void VariableTable::register_var(const string &name, IR::MemObject *ir_obj, const Type &type) {
   VariableTableEntry *entry = new VariableTableEntry();
   entry->ir_obj = ir_obj;
   entry->type = type;
@@ -124,13 +137,21 @@ void VariableTable::register_var(const string &name, IR::MemObject *ir_obj,
   mapping[name] = unique_ptr<VariableTableEntry>{entry};
 }
 
-void VariableTable::register_const(const string &name, IR::MemObject *ir_obj,
-                                   const Type &type,
-                                   std::vector<int32_t> init) {
+//注册常量
+void VariableTable::register_const(const string &name, IR::MemObject *ir_obj, const Type &type, std::vector<int32_t> init) {
   VariableTableEntry *entry = new VariableTableEntry();
   entry->ir_obj = ir_obj;
   entry->type = type;
   entry->arg_id = -1;
-  entry->const_init = std::move(init);
+  entry->const_init = std::move(init);//常量初始化值
+  mapping[name] = unique_ptr<VariableTableEntry>{entry};
+}
+
+void VariableTable::register_const(const string &name, IR::MemObject *ir_obj, const Type &type, std::vector<float> init) {
+  VariableTableEntry *entry = new VariableTableEntry();
+  entry->ir_obj = ir_obj;
+  entry->type = type;
+  entry->arg_id = -1;
+  entry->const_float_init = std::move(init);//常量初始化值
   mapping[name] = unique_ptr<VariableTableEntry>{entry};
 }

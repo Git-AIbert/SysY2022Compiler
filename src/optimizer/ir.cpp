@@ -59,11 +59,12 @@ void CompileUnit::print(ostream &os) const {
 
 void LoadAddr::print(ostream &os) const { os << d1 << " = " << *offset; }
 void LoadConst::print(ostream &os) const { os << d1 << " = " << value; }
+void LoadFloatConst::print(ostream &os) const { os << d1 << " = " << value; }
 void LoadArg::print(ostream &os) const { os << d1 << " = arg" << id; }
 void ArrayIndex::print(ostream &os) const {
   os << d1 << " = " << s1 << " + " << s2 << " * " << size << " : " << limit;
 }
-void LocalVarDef::print(ostream &os) const { os << "define " << data->name; }
+void LocalVarDef::print(ostream &os) const { os << "define " << (data->is_int ? "int " : "float ") << data->name; }
 void UnaryOpInstr::print(ostream &os) const {
   os << d1 << " = " << op << " " << s1;
 }
@@ -71,6 +72,8 @@ void BinaryOpInstr::print(ostream &os) const {
   os << d1 << " = " << s1 << " " << op << " " << s2;
 }
 void LoadInstr::print(ostream &os) const { os << d1 << " = M[" << addr << "]"; }
+void ftoi::print(ostream &os) const { os << d1 << " = ftoi " << s1; }
+void itof::print(ostream &os) const { os << d1 << " = itof " << s1; }
 void StoreInstr::print(ostream &os) const {
   os << "M[" << addr << "] = " << s1;
 }
@@ -81,7 +84,7 @@ void BranchInstr::print(ostream &os) const {
 void ReturnInstr::print(ostream &os) const { os << "return " << s1; }
 
 void CallInstr::print(ostream &os) const {
-  os << d1 << " = " << f->name;
+  os << d1 << " = " << (ignore_return_value ? "void " : (return_type_is_int ? "int ": "float ")) << f->name;
   char c = '(';
   for (auto s : args) {
     os << c << s;
@@ -117,37 +120,47 @@ void MemWrite::print(ostream &os) const {
 
 CompileUnit::CompileUnit() : scope("global", 1) {
   LibFunc *f;
-  f = new_LibFunc("__create_threads", 0);
+  f = new_LibFunc("__create_threads", 0, 1);
   f->in = 1;
   f->out = 1;
-  f = new_LibFunc("__join_threads", 1);
+  f = new_LibFunc("__join_threads", 1, 1);
   f->in = 1;
   f->out = 1;
 
-  f = new_LibFunc("getint", 0);
+  f = new_LibFunc("getint", 0, 1);
   f->in = 1;
-  f = new_LibFunc("getch", 0);
+  f = new_LibFunc("getch", 0, 1);
   f->in = 1;
-  f = new_LibFunc("getarray", 0);
+  f = new_LibFunc("getfloat", 0, 0);
+  f->in = 1;
+  f = new_LibFunc("getarray", 0, 1);
+  f->array_args[0] = 1;  // write arg0
+  f->in = 1;
+  f = new_LibFunc("getfarray", 0, 0);
   f->array_args[0] = 1;  // write arg0
   f->in = 1;
 
-  f = new_LibFunc("putint", 1);
+  f = new_LibFunc("putint", 1, 1);
   f->out = 1;
-  f = new_LibFunc("putch", 1);
+  f = new_LibFunc("putch", 1, 1);
   f->out = 1;
-  f = new_LibFunc("putarray", 1);
+  f = new_LibFunc("putfloat", 1, 1);
+  f->out = 1;
+  f = new_LibFunc("putarray", 1, 1);
+  f->array_args[1] = 0;  // read arg1
+  f->out = 1;
+  f = new_LibFunc("putfarray", 1, 1);
   f->array_args[1] = 0;  // read arg1
   f->out = 1;
 
-  f = new_LibFunc("putf", 1);
+  f = new_LibFunc("putf", 1, 1);
   f->array_args[0] = 0;  // read arg0
   f->out = 1;
 
-  f = new_LibFunc("starttime", 1);
+  f = new_LibFunc("starttime", 1, 1);
   f->in = 1;
   f->out = 1;
-  f = new_LibFunc("stoptime", 1);
+  f = new_LibFunc("stoptime", 1, 1);
   f->in = 1;
   f->out = 1;
 

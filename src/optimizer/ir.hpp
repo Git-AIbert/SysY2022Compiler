@@ -80,15 +80,18 @@ struct MemObject : Printable {
   int size = 0;    // number of bytes, size%4==0
   int offset = 0;  // offset from gp or sp, computed after machine irrelavant
                    // optimization
-  bool global;
-  bool arg = 0;
+  bool global;//是否是全局量
+  bool arg = 0;//是否是参数
   // global=0 arg=0: local variable, but not arg
-  // global=0 arg=1: arg of array type
+  // global=0 arg=1: arg of array type，为什么一定是数组类型的参数？？？因为值传递不需要
   // global=1 arg=0: global variable
   // global=1 arg=1: stdin or stdout, for side effect analysis
-  void *initial_value = NULL;
-  bool is_int = 1;
+  void *initial_value = NULL;//初始化列表
   // only for global=1, NULL: zero initialization, non-NULL: init by these bytes
+  bool is_int = 1;//是否为整数
+
+
+
 
   bool is_const = 0;
   // computed in optimize_passes
@@ -129,9 +132,9 @@ struct MemScope : Printable {
   // global=1: global variables
   vector<unique_ptr<MemObject>> objects;
   // list of MemObjects in this scope
-  std::unordered_map<int, MemObject *> array_args;
+  std::unordered_map<int, MemObject *> array_args;//由参数下标找参数内存空间
   // map arg of array type to global=0,arg=1 MemObject
-  std::unordered_map<MemObject *, int> array_arg_id;
+  std::unordered_map<MemObject *, int> array_arg_id;//由参数内存空间找参数下标
   // map global=0,arg=1 MemObject to arg id in 0..arg_cnt-1
   int size;
   // computed after machine irrelavant optimization
@@ -156,7 +159,7 @@ struct MemScope : Printable {
     objects.emplace_back(m);
     m->fa = this;
   }
-  void set_arg(int id, MemObject *m) {
+  void set_arg(int id, MemObject *m) {//设置m为函数的第id+1个参数
     assert(has(m));
     assert(!array_args.count(id));
     assert(!array_arg_id.count(m));
@@ -230,6 +233,7 @@ struct Func : Printable {
   // function
   string name;
   bool ignore_return_value = 0;
+  bool return_type_is_int = 1;
   Func(string name) : name(name) {}
 };
 
@@ -324,9 +328,10 @@ struct CompileUnit : Printable {
   }
 
  private:
-  LibFunc *new_LibFunc(string _name, bool ignore_return_value) {
+  LibFunc *new_LibFunc(string _name, bool ignore_return_value, bool return_type_is_int) {
     LibFunc *f = new LibFunc(_name);
     f->ignore_return_value = ignore_return_value;
+    f->return_type_is_int = return_type_is_int;
     lib_funcs[_name] = unique_ptr<LibFunc>(f);
     return f;
   }
@@ -337,11 +342,15 @@ struct UnaryOp : Printable {
     LNOT = 0,
     NEG = 1,
     ID = 2,
+    FLNOT = 3,
+    FNEG = 4,
+    FID = 5,
   } type;
   int compute(int x);
   UnaryOp(Type x) : type(x) {}
   const char *get_name() const {
-    static const char *names[] = {"!", "-", "+"};
+    static const char *names[] = {"!", "-", "+",
+                                  "f!", "f-", "f+"};
     return names[(int)type];
   }
   void print(ostream &os) const override { os << get_name(); }
@@ -357,7 +366,15 @@ struct BinaryOp : Printable {
     LEQ = 5,
     EQ = 6,
     NEQ = 7,
-    MOD = 8
+    MOD = 8,
+    FADD = 9,
+    FSUB = 10,
+    FMUL = 11,
+    FDIV = 12,
+    FLESS = 13,
+    FLEQ = 14,
+    FEQ = 15,
+    FNEQ = 16
   } type;
   BinaryOp(Type x) : type(x) {}
   int compute(int x, int y);
@@ -366,7 +383,9 @@ struct BinaryOp : Printable {
   }
   const char *get_name() const {
     static const char *names[] = {"+",  "-",  "*",  "/", "<",
-                                  "<=", "==", "!=", "%"};
+                                  "<=", "==", "!=", "%",
+                                  "f+", "f-",  "f*", "f/", "f<",
+                                  "f<=","f==", "f!="};
     return names[(int)type];
   }
   void print(ostream &os) const override { os << get_name(); }
@@ -396,6 +415,14 @@ struct LoadConst : RegWriteInstr {
   int value;
   LoadConst(Reg d1, int value) : RegWriteInstr(d1), value(value) {}
   void print(ostream &os) const override;
+};
+
+struct LoadFloatConst : RegWriteInstr {
+    // load value to d1
+    // d1 = value
+    float value;
+    LoadFloatConst(Reg d1, float value) : RegWriteInstr(d1), value(value) {}
+    void print(ostream &os) const override;
 };
 
 struct LoadArg : RegWriteInstr {
@@ -429,10 +456,24 @@ struct BinaryOpInstr : RegWriteInstr {
 struct LoadInstr : RegWriteInstr {
   // memory read, used in ssa, but not in array-ssa
   // d1 = M[addr]
-  LoadInstr(Reg d1, Reg addr) : RegWriteInstr(d1), addr(addr) {}
   Reg addr;
+  LoadInstr(Reg d1, Reg addr) : RegWriteInstr(d1), addr(addr) {}
   void print(ostream &os) const override;
 };
+
+struct ftoi : RegWriteInstr{
+    Reg s1;
+    ftoi(Reg d1, Reg s1) : RegWriteInstr(d1), s1(s1) {}
+    void print(ostream &os) const override;
+};
+
+struct itof : RegWriteInstr{
+    Reg s1;
+    itof(Reg d1, Reg s1) : RegWriteInstr(d1), s1(s1) {}
+    void print(ostream &os) const override;
+};
+
+
 
 //写入内存
 struct StoreInstr : Instr {
@@ -479,14 +520,16 @@ struct MemUse;
 struct CallInstr : RegWriteInstr {
   // d1 = f(args[0],args[1],...)
   vector<Reg> args;//调用的参数向量
-  Func *f;//调用的参数
+  Func *f;//调用的函数
   bool ignore_return_value, pure = 0;//忽略返回值
+  bool return_type_is_int;
   list<MemUse *> in;  // record mem-use and mem-effect in array ssa
-  CallInstr(Reg d1, Func *f, vector<Reg> args, bool ignore_return_value)
+  CallInstr(Reg d1, Func *f, vector<Reg> args, bool ignore_return_value, bool return_type_is_int)
       : RegWriteInstr(d1),
         args(args),
         f(f),
-        ignore_return_value(ignore_return_value) {}
+        ignore_return_value(ignore_return_value),
+        return_type_is_int(return_type_is_int){}
   void print(ostream &os) const override;
 };
 
@@ -613,6 +656,8 @@ std::function<void(T &)> partial_map(std::unordered_map<T, T> &mp) {
 
 }  // namespace IR
 
+
+
 namespace std {
 template <class T1, class T2>
 struct hash<pair<T1, T2>> {
@@ -627,6 +672,8 @@ struct hash<tuple<int, int, int>> {
   }
 };
 }  // namespace std
+
+
 
 namespace IR {
 struct PrintContext {

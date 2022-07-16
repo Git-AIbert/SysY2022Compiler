@@ -111,13 +111,13 @@ struct Func {
 };
 
 struct Program {
-  std::vector<std::unique_ptr<Func>> funcs;
-  std::vector<std::unique_ptr<GlobalObject>> global_objects;
+  std::vector<std::unique_ptr<Func>> funcs;//函数vector
+  std::vector<std::unique_ptr<GlobalObject>> global_objects;//全局变量vector
   int block_n;
 
   Program(IR::CompileUnit *ir);
-  void gen_global_var_asm(std::ostream &out);
-  void gen_asm(std::ostream &out);
+  void gen_global_var_asm(std::ostream &out);//生成全局变量汇编
+  void gen_asm(std::ostream &out);//生成汇编
 };
 
 }  // namespace ARMv7

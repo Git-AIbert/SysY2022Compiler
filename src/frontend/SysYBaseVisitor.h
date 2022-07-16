@@ -3,18 +3,19 @@
 
 #pragma once
 
-#include "frontend/SysYVisitor.h"
+
 #include "antlr4-runtime.h"
+#include "frontend/SysYVisitor.h"
+
 
 /**
  * This class provides an empty implementation of SysYVisitor, which can be
- * extended to create a visitor which only needs to handle a subset of the
- * available methods.
+ * extended to create a visitor which only needs to handle a subset of the available methods.
  */
-class SysYBaseVisitor : public SysYVisitor {
- public:
-  virtual antlrcpp::Any visitCompUnit(
-      SysYParser::CompUnitContext *ctx) override {
+class  SysYBaseVisitor : public SysYVisitor {
+public:
+
+  virtual antlrcpp::Any visitCompUnit(SysYParser::CompUnitContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -22,8 +23,7 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitConstDecl(
-      SysYParser::ConstDeclContext *ctx) override {
+  virtual antlrcpp::Any visitConstDecl(SysYParser::ConstDeclContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -31,18 +31,15 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitConstDef(
-      SysYParser::ConstDefContext *ctx) override {
+  virtual antlrcpp::Any visitConstDef(SysYParser::ConstDefContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitScalarConstInitVal(
-      SysYParser::ScalarConstInitValContext *ctx) override {
+  virtual antlrcpp::Any visitScalarConstInitVal(SysYParser::ScalarConstInitValContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitListConstInitVal(
-      SysYParser::ListConstInitValContext *ctx) override {
+  virtual antlrcpp::Any visitListConstInitVal(SysYParser::ListConstInitValContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -50,23 +47,19 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitUninitVarDef(
-      SysYParser::UninitVarDefContext *ctx) override {
+  virtual antlrcpp::Any visitUninitVarDef(SysYParser::UninitVarDefContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitInitVarDef(
-      SysYParser::InitVarDefContext *ctx) override {
+  virtual antlrcpp::Any visitInitVarDef(SysYParser::InitVarDefContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitScalarInitVal(
-      SysYParser::ScalarInitValContext *ctx) override {
+  virtual antlrcpp::Any visitScalarInitVal(SysYParser::ScalarInitValContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitListInitval(
-      SysYParser::ListInitvalContext *ctx) override {
+  virtual antlrcpp::Any visitListInitval(SysYParser::ListInitvalContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -74,18 +67,15 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitFuncType(
-      SysYParser::FuncTypeContext *ctx) override {
+  virtual antlrcpp::Any visitFuncType(SysYParser::FuncTypeContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitFuncFParams(
-      SysYParser::FuncFParamsContext *ctx) override {
+  virtual antlrcpp::Any visitFuncFParams(SysYParser::FuncFParamsContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitFuncFParam(
-      SysYParser::FuncFParamContext *ctx) override {
+  virtual antlrcpp::Any visitFuncFParam(SysYParser::FuncFParamContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -93,13 +83,11 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitBlockItem(
-      SysYParser::BlockItemContext *ctx) override {
+  virtual antlrcpp::Any visitBlockItem(SysYParser::BlockItemContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitAssignment(
-      SysYParser::AssignmentContext *ctx) override {
+  virtual antlrcpp::Any visitAssignment(SysYParser::AssignmentContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -107,8 +95,7 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitBlockStmt(
-      SysYParser::BlockStmtContext *ctx) override {
+  virtual antlrcpp::Any visitBlockStmt(SysYParser::BlockStmtContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -120,23 +107,19 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitWhileStmt(
-      SysYParser::WhileStmtContext *ctx) override {
+  virtual antlrcpp::Any visitWhileStmt(SysYParser::WhileStmtContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitBreakStmt(
-      SysYParser::BreakStmtContext *ctx) override {
+  virtual antlrcpp::Any visitBreakStmt(SysYParser::BreakStmtContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitContinueStmt(
-      SysYParser::ContinueStmtContext *ctx) override {
+  virtual antlrcpp::Any visitContinueStmt(SysYParser::ContinueStmtContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitReturnStmt(
-      SysYParser::ReturnStmtContext *ctx) override {
+  virtual antlrcpp::Any visitReturnStmt(SysYParser::ReturnStmtContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -152,18 +135,15 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitPrimaryExp1(
-      SysYParser::PrimaryExp1Context *ctx) override {
+  virtual antlrcpp::Any visitPrimaryExp1(SysYParser::PrimaryExp1Context *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitPrimaryExp2(
-      SysYParser::PrimaryExp2Context *ctx) override {
+  virtual antlrcpp::Any visitPrimaryExp2(SysYParser::PrimaryExp2Context *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitPrimaryExp3(
-      SysYParser::PrimaryExp3Context *ctx) override {
+  virtual antlrcpp::Any visitPrimaryExp3(SysYParser::PrimaryExp3Context *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -187,18 +167,15 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitFuncRParams(
-      SysYParser::FuncRParamsContext *ctx) override {
+  virtual antlrcpp::Any visitFuncRParams(SysYParser::FuncRParamsContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitExpAsRParam(
-      SysYParser::ExpAsRParamContext *ctx) override {
+  virtual antlrcpp::Any visitExpAsRParam(SysYParser::ExpAsRParamContext *ctx) override {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitStringAsRParam(
-      SysYParser::StringAsRParamContext *ctx) override {
+  virtual antlrcpp::Any visitStringAsRParam(SysYParser::StringAsRParamContext *ctx) override {
     return visitChildren(ctx);
   }
 
@@ -250,8 +227,10 @@ class SysYBaseVisitor : public SysYVisitor {
     return visitChildren(ctx);
   }
 
-  virtual antlrcpp::Any visitConstExp(
-      SysYParser::ConstExpContext *ctx) override {
+  virtual antlrcpp::Any visitConstExp(SysYParser::ConstExpContext *ctx) override {
     return visitChildren(ctx);
   }
+
+
 };
+

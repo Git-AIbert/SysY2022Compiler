@@ -7,78 +7,84 @@
 #include <vector>
 
 #include "frontend/SysYBaseVisitor.h"
-#include "frontend/exp_value.hpp"
+#include "frontend/value.hpp"
 #include "frontend/symbol_table.hpp"
 #include "optimizer/ir.hpp"
 
+
 class ASTVisitor : public SysYBaseVisitor {
-  enum ValueMode { normal, compile_time, condition } mode;
 
-  //初始化部分
-  IR::NormalFunc *init_func;
-  IR::BB *init_bb;
+    enum ValueMode { normal, compile_time, condition } mode;
 
-  //函数表
-  FunctionTable functions;//只有一个
-  //全局变量表
-  VariableTable global_var;//只有一个
-  int string_literal_n;
-  //CompileUnit的引用
-  IR::CompileUnit &ir;
+    //初始化部分
+    IR::NormalFunc *init_func;
+    IR::BB *init_bb;
 
-  //当前函数名
-  std::string cur_func_name;
-  //当前函数指针
-  IR::NormalFunc *cur_func;
-  //基本块
-  IR::BB *cur_bb, *return_bb;
-  //基本块及其返回指令对的向量
-  std::vector<std::pair<IR::Reg, IR::BB *>> return_value;
-  //局部变量表向量
-  std::vector<VariableTable *>
-      local_var;  // local var table in current function, clear and destruct on
-                  // finishing processing the function
-  //当前局部变量表
-  VariableTable *cur_local_table;
-  // when cur_func == nullptr, cur_bb is nullptr, local_var is empty,
-  // cur_local_table is nullptr
-  //在初始化函数内，是否找到主函数
-  bool in_init, found_main;
-  //？？？
-  std::vector<IR::BB *> break_target, continue_target;
+    //函数表
+    FunctionTable functions;//只有一个
+    //全局变量表
+    VariableTable global_var;//只有一个
+    int string_literal_n;
+    //CompileUnit的引用
+    IR::CompileUnit &ir;
+
+    //当前函数名
+    std::string cur_func_name;
+    //当前函数指针
+    IR::NormalFunc *cur_func;
+    //基本块
+    IR::BB *cur_bb, *return_bb;
+    //基本块及其返回指令对的向量
+    std::vector<std::pair<IR::Reg, IR::BB *>> return_value;
+    //局部变量表向量
+    std::vector<VariableTable *>
+            local_var;  // local var table in current function, clear and destruct on
+    // finishing processing the function
+    //当前局部变量表
+    VariableTable *cur_local_table;
+    // when cur_func == nullptr, cur_bb is nullptr, local_var is empty,
+    // cur_local_table is nullptr
+    //在初始化函数内，是否找到主函数
+    bool in_init, found_main;
+    //？？？
+    std::vector<IR::BB *> break_target, continue_target;
+
+    bool cur_bType_is_int, cur_funcType_is_int;
 
 
+    void register_lib_function(std::string name, bool return_non_void,bool return_is_int, std::vector<std::variant<Type, StringType>> params);
+    void register_lib_functions();
+    std::vector<MemSize> get_array_dims(std::vector<SysYParser::ConstExpContext *> dims);
+    IRValue to_IRValue(antlrcpp::Any value);  // check null, IRValue and CondJumpList
+    CondJumpList to_CondJumpList(antlrcpp::Any value);  // check null, IRValue and CondJumpList, after this
+    // call, cur_bb is nullptr
+    IR::Reg get_value(const IRValue &value);  // check array
+    IR::Reg new_reg();
+    IR::BB *new_BB();
+    VariableTable *new_variable_table(VariableTable *parent);
+    VariableTableEntry *resolve(const std::string &name);
 
-  void register_lib_function(std::string name, bool return_non_void,std::vector<std::variant<Type, StringType>> params);
-  void register_lib_functions();
-  std::vector<MemSize> get_array_dims(std::vector<SysYParser::ConstExpContext *> dims);
-  IRValue to_IRValue(antlrcpp::Any value);  // check null, IRValue and CondJumpList
-  CondJumpList to_CondJumpList(antlrcpp::Any value);  // check null, IRValue and CondJumpList, after this
-                             // call, cur_bb is nullptr
-  IR::Reg get_value(const IRValue &value);  // check array
-  IR::Reg new_reg();
-  IR::BB *new_BB();
-  VariableTable *new_variable_table(VariableTable *parent);
-  VariableTableEntry *resolve(const std::string &name);
-
-  std::vector<int32_t> parse_const_init(SysYParser::ConstInitValContext *root,
-                                        const std::vector<MemSize> &shape);
-  //dfs常量初始化
-  void dfs_const_init(SysYParser::ListConstInitValContext *node,
+    antlrcpp::Any parse_const_init(SysYParser::ConstInitValContext *root,
+                                          const std::vector<MemSize> &shape);
+    //dfs常量初始化
+    void dfs_const_init(SysYParser::ListConstInitValContext *node,
+                        const std::vector<MemSize> &shape,
+                        std::vector<int32_t> &result);
+    void dfs_const_init(SysYParser::ListConstInitValContext *node,
+                        const std::vector<MemSize> &shape,
+                        std::vector<float> &result);
+    std::vector<std::optional<IR::Reg>> parse_var_init(
+            SysYParser::InitValContext *root, const std::vector<MemSize> &shape);
+    //dfs变量初始化
+    void dfs_var_init(SysYParser::ListInitvalContext *node,
                       const std::vector<MemSize> &shape,
-                      std::vector<int32_t> &result);
-  std::vector<std::optional<IR::Reg>> parse_var_init(
-      SysYParser::InitValContext *root, const std::vector<MemSize> &shape);
-  //dfs变量初始化
-  void dfs_var_init(SysYParser::ListInitvalContext *node,
-                    const std::vector<MemSize> &shape,
-                    std::vector<std::optional<IR::Reg>> &result);
-  //生成变量初始化ir
-  void gen_var_init_ir(const std::vector<std::optional<IR::Reg>> &init,
-                       IR::MemObject *obj, bool ignore_zero);
+                      std::vector<std::optional<IR::Reg>> &result);
+    //生成变量初始化ir
+    void gen_var_init_ir(const std::vector<std::optional<IR::Reg>> &init,
+                         IR::MemObject *obj, bool ignore_zero);
 
  public:
-  ASTVisitor(IR::CompileUnit &_ir);
+    ASTVisitor(IR::CompileUnit &_ir);
 
   using node = antlr4::tree::ParseTree;
 
