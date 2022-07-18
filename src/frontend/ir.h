@@ -1,0 +1,396 @@
+#pragma once
+#include <iostream>
+#include <vector>
+#include <list>
+#include <map>
+
+using namespace std;
+
+namespace IR{
+    struct Printable {
+        virtual void print(ostream &os) const = 0;
+        virtual ~Printable() {}
+    };
+
+    ostream &operator<<(ostream &os, const Printable &r);
+
+    struct Type : Printable{
+        enum BasicType{i32, Float, i1} basic_type;
+        vector<int> array_dims;
+        int star = 0;
+        bool is_const = false;
+
+        const char* getBasicType() const{
+            static const char *names[] = {"i32", "float", "i1"};
+            return names[(int)basic_type];
+        }
+        bool isArray() const { return !array_dims.empty(); }
+        bool isPtr() const { return star; }
+        bool isI32() const{
+            return basic_type == i32;
+        }
+        bool isFloat() const{
+            return basic_type == Float;
+        }
+        bool isI1() const{
+            return basic_type == i1;
+        }
+        Type(){}
+        Type(BasicType basic_type) : basic_type(basic_type){}
+        Type(BasicType basic_type, vector<int> array_dims, int star, bool is_const) :
+        basic_type(basic_type), array_dims(array_dims), star(star), is_const(is_const){}
+        Type(const Type &type){
+            basic_type = type.basic_type;
+            array_dims = type.array_dims;
+            star = type.star;
+            is_const = type.is_const;
+        }
+        string getType(int minus_star = 0) const;
+        void print(ostream &os) const override;
+    };
+
+    static const Type UnknownLengthIntArray{Type::i32, {}, 1, false};
+    static const Type UnknownLengthFloatArray{Type::Float, {}, 1, false};
+
+    struct IRValue : Printable{
+        bool is_var;
+
+        IRValue(bool is_var) : is_var(is_var){}
+        virtual string getType(int minus_star = 0) const = 0;
+        virtual string getValue() const = 0;
+        bool isVar(){ return is_var; }
+        bool isConstant(){ return !is_var; }
+    };
+
+    struct Constant : IRValue{
+        Type::BasicType basic_type;
+
+        Constant(Type::BasicType basicType = Type::i32) : IRValue(false), basic_type(basicType){}
+        virtual string getType(int minus_star = 0) const override{ return getBasicType(); }
+        string getValue() const override{ return "error"; }
+        virtual Constant *operator-() = 0;
+        virtual Constant *operator!() = 0;
+        const char* getBasicType() const{
+            static const char *names[] = {"i32", "float", "i1"};
+            return names[(int)basic_type];
+        }
+        bool isInt(){return basic_type == Type::i32; }
+        bool isFloat(){return basic_type == Type::Float; }
+        bool isBool(){return basic_type == Type::i1; }
+        virtual bool isTrue() = 0;
+    };
+
+    Constant *add(Constant *lhs, Constant *rhs);
+    Constant *sub(Constant *lhs, Constant *rhs);
+    Constant *mul(Constant *lhs, Constant *rhs);
+    Constant *div(Constant *lhs, Constant *rhs);
+    Constant *mod(Constant *lhs, Constant *rhs);
+    Constant *eq(Constant *lhs, Constant *rhs);
+    Constant *ne(Constant *lhs, Constant *rhs);
+    Constant *lt(Constant *lhs, Constant *rhs);
+    Constant *gt(Constant *lhs, Constant *rhs);
+    Constant *le(Constant *lhs, Constant *rhs);
+    Constant *ge(Constant *lhs, Constant *rhs);
+
+    Constant *operator+(Constant &lhs, Constant &rhs);
+
+    struct IntConstant : Constant{
+        int value;
+
+        IntConstant(int value) : value(value), Constant(Type::i32){}
+        string getValue() const override{ return to_string(value); }
+        void print(ostream &os) const override;
+        Constant *operator-() override;
+        Constant *operator!() override;
+        bool isTrue() override;
+    };
+
+    struct FloatConstant : Constant{
+        float value;
+
+        FloatConstant(float value) : value(value), Constant(Type::Float){}
+        string getValue() const override{ return to_string(value); }
+        void print(ostream &os) const override;
+        Constant *operator-() override;
+        Constant *operator!() override;
+        bool isTrue() override;
+    };
+
+    struct BoolConstant : Constant{
+        const int value;
+
+        BoolConstant(int value) : value(value), Constant(Type::i1){}
+        string getValue() const override{ return (value ? "true" : "false"); }
+        void print(ostream &os) const override;
+        Constant *operator-() override;
+        Constant *operator!() override;
+        bool isTrue() override;
+    };
+
+    static BoolConstant *True = new BoolConstant(1);
+    static BoolConstant *False = new BoolConstant(0);
+
+    struct Var : IRValue{
+        string name;//虚拟寄存器名
+        Type type;
+        vector<IRValue *> init_value;
+
+        Var(string name) : name(name), IRValue(true){}
+        Var(string name, const Type &type) : name(name), type(type), IRValue(true){}
+        virtual string getType(int minus_star = 0) const override{ return type.getType(minus_star); }
+        virtual string getValue() const override{ return name; }
+        int count_elements() const;
+        bool isArray() const{ return type.isArray(); }
+        bool isI32() const{ return type.isI32(); }
+        bool isFloat() const{ return type.isFloat(); }
+        bool isI1() const{ return type.isI1(); }
+        bool isConst() const{ return type.is_const; }
+        bool isPtr() const{ return type.star; }
+        bool hasInit() const{ return !init_value.empty(); }
+        void print(ostream &os) const override;
+    };
+
+    struct Instr : Printable{};
+
+    struct BB : Printable{
+        string name;
+        list<Instr *> instrs;
+
+        BB() : name(){}
+        BB(string name) : name(name){}
+        void push(Instr *x) { instrs.push_back(x); }
+        void print(ostream &os) const override;
+    };
+
+    struct Func : Printable{
+        string name;
+        enum ReturnType {Int, Float, Void} return_type;
+        vector<Type> args_type;
+
+        const char* getReturnType() const{
+            static const char *names[] = {"i32", "float", "void"};
+            return names[(int)return_type];
+        }
+        Func(){}
+        Func(string name) : name(name){}
+        Func(string name, ReturnType return_type, vector<Type> args_type) :
+        name(name), return_type(return_type), args_type(args_type){}
+    };
+
+    struct LibFunc : Func{
+        bool used = false;
+
+        LibFunc(string name, ReturnType return_type, vector<Type> args_type):
+                Func(name, return_type, args_type){}
+        void print(ostream &os) const override;
+    };
+
+    struct NormalFunc : Func{
+        vector<BB *> bbs;
+        BB *entry;
+        int max_id;
+        vector<IRValue *> args;
+
+        NormalFunc(string name) : Func(name), max_id(0){}
+        BB *new_BB() {
+            BB *bb = new BB('%' + to_string(max_id++));
+            bbs.emplace_back(bb);
+            return bb;
+        }
+        Var *new_Var(){
+            Var *var = new Var('%' + to_string(max_id++));
+            return var;
+        }
+        Var *new_Var(const Type &type){
+            Var *var = new Var('%' + to_string(max_id++), type);
+            return var;
+        }
+        Var *new_Arg(){
+            Var *var = new Var('%' + to_string(max_id++));
+            args.push_back(var);
+            return var;
+        }
+        Var *new_Arg(const Type &type){
+            Var *var = new Var('%' + to_string(max_id++), type);
+            args.push_back(var);
+            return var;
+        }
+        void print(ostream &os) const override;
+    };
+
+    struct CompileUnit : Printable{
+        BB global_BB;
+        map<string, LibFunc *> lib_funcs;
+        map<string, NormalFunc *> funcs;
+
+        LibFunc *new_LibFunc(string name, Func::ReturnType return_type, vector<Type> args_type){
+            LibFunc *libFunc = new LibFunc("@" + name, return_type, args_type);
+            lib_funcs[name] = libFunc;
+            return libFunc;
+        }
+        NormalFunc *new_NormalFunc(string name) {
+            NormalFunc *f = new NormalFunc("@" + name);
+            funcs[name] = f;
+            return f;
+        }
+        void print(ostream &os) const override;
+    };
+}
+
+//指令
+namespace IR{
+    struct StoreInstr : Instr{
+        IRValue *value;
+        IRValue *address;
+        StoreInstr(IRValue *value, IRValue *address) : value(value), address(address){}
+        void print(ostream &os) const override;
+    };
+
+    struct ControlInstr : Instr{
+    };
+
+    struct Jump : ControlInstr{
+        BB *target;
+
+        Jump(BB *target) : target(target){}
+        void print(ostream &os) const override;
+    };
+
+    struct Branch : ControlInstr{
+        IRValue *cond;
+        BB *target1, *target0;
+
+        Branch(IRValue *cond, BB *target1, BB *target0) : cond(cond), target1(target1), target0(target0){}
+        void print(ostream &os) const override;
+    };
+
+    struct Return : ControlInstr{
+        IRValue *value;
+
+        Return(IRValue *value) : value(value){}
+        void print(ostream &os) const override;
+    };
+
+    struct FuncDeclInstr : Instr{
+        Func *func;
+
+        FuncDeclInstr(Func *func) : func(func){}
+        void print(ostream &os) const override;
+    };
+
+    struct VarWriteInstr : Instr{
+        IRValue *left_value;
+
+        VarWriteInstr(IRValue *left_value) : left_value(left_value){}
+    };
+
+    struct GloablDecl : VarWriteInstr{
+        GloablDecl(IRValue *left_value) : VarWriteInstr(left_value){}
+        void print(ostream &os) const override;
+    };
+
+    struct Alloca : VarWriteInstr{
+        Alloca(IRValue *left_value) : VarWriteInstr(left_value){}
+        void print(ostream &os) const override;
+    };
+
+    struct Load : VarWriteInstr{
+        IRValue *right_value;
+        Load(IRValue *left_value, IRValue *right_value) : VarWriteInstr(left_value), right_value(right_value){}
+        void print(ostream &os) const override;
+    };
+
+    struct UnaryOperator : Printable{
+        enum UType{
+            ZEXT = 0,
+            FTOI = 1,
+            ITOF = 2
+        } type;
+
+        UnaryOperator(UType x) : type(x){}
+        const string get_name() const {
+            static const string names[] = {"zext",  "fptosi",  "sitofp" };
+            return names[(int)type];
+        }
+        void print(ostream &os) const override;
+    };
+
+    struct UnaryOperation : VarWriteInstr{
+        IRValue *right_value;
+        UnaryOperator op;
+
+        UnaryOperation(IRValue *left_value, IRValue *right_value, UnaryOperator op):
+                VarWriteInstr(left_value), right_value(right_value), op(op){}
+        void print(ostream &os) const override;
+    };
+
+    struct BinaryOperator : Printable{
+        enum BType{
+            ADD = 0,
+            SUB = 1,
+            MUL = 2,
+            DIV = 3,
+            MOD = 4,
+            FADD = 5,
+            FSUB = 6,
+            FMUL = 7,
+            FDIV = 8,
+            EQ = 9,
+            NE = 10,
+            GT = 11,
+            GE = 12,
+            LT = 13,
+            LE = 14,
+            XOR = 15
+        } type;
+
+        BinaryOperator(BType x) : type(x) {}
+        const string get_name() const {
+            static const string names[] = {"add nsw",  "sub nsw",  "mul nsw",  "sdiv", "srem",
+                                          "fadd", "fsub",  "fmul", "fdiv",
+                                          "icmp eq", "icmp ne", "icmp sgt", "icmp sge", "icmp slt", "icmp sle",
+                                          "xor"};
+            return names[(int)type];
+        }
+        void print(ostream &os) const override;
+    };
+
+    struct BinaryOperation : VarWriteInstr{
+        IRValue *lhs, *rhs;
+        BinaryOperator op;
+
+        BinaryOperation(IRValue *left_value, IRValue *lhs,  IRValue *rhs, BinaryOperator op):
+                VarWriteInstr(left_value), lhs(lhs), rhs(rhs), op(op){}
+        void print(ostream &os) const override;
+    };
+
+    struct GetElementPtr : VarWriteInstr{
+        IRValue *start_addr;
+        vector<IRValue *> offset;
+
+        GetElementPtr(IRValue *left_value, IRValue *start_addr, vector<IRValue *> offset):
+                VarWriteInstr(left_value), start_addr(start_addr), offset(offset){}
+        void print(ostream &os) const override;
+    };
+
+    struct Call : VarWriteInstr{
+        Func *func;
+        vector<IRValue *> args;
+
+        Call(IRValue *left_value, Func *func, vector<IRValue *> args) : VarWriteInstr(left_value), func(func), args(args){}
+        void print(ostream &os) const override;
+    };
+
+    struct Phi : VarWriteInstr{
+        vector<pair<IRValue *, BB *>> uses;
+
+        Phi(IRValue *left_value) : VarWriteInstr(left_value){}
+        void add_use(IRValue *irValue, BB *bb){ uses.emplace_back(irValue, bb); }
+        void print(ostream &os) const override;
+    };
+}
+
+
+
+
+

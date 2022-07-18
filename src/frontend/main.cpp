@@ -1,26 +1,11 @@
-//#include <iostream>
-//
-//#include "SysYLexer.h"
-//#include "SysYParser.h"
-//#include "ast_visitor.hpp"
-
-#include <sys/resource.h>
-
-#include <cstdlib>
 #include <iostream>
+#include <fstream>
 
-#include "backend/armv7/backend_passes.hpp"
-#include "backend/armv7/program.hpp"
-#include "backend/rv32/backend_passes.hpp"
-#include "backend/rv32/inst.hpp"
-#include "backend/rv32/program.hpp"
-#include "common/common.hpp"
-#include "common/errors.hpp"
+#include "frontend/ir.h"
 #include "frontend/SysYLexer.h"
 #include "frontend/SysYParser.h"
 #include "frontend/ast_visitor.hpp"
-#include "optimizer/ir.hpp"
-#include "optimizer/pass.hpp"
+#include "reArrangeIR.h"
 
 using namespace antlr4;
 using namespace std;
@@ -47,23 +32,25 @@ int main(int argc, const char * argv[]) {
     ANTLRInputStream input(*source);
     SysYLexer lexer(&input);
     CommonTokenStream tokens(&lexer);
-    
     //语法分析
     SysYParser parser(&tokens);
-    // parser.setErrorHandler(make_shared<BailErrorStrategy>());
     SysYParser::CompUnitContext *root = parser.compUnit();
-
-    try{
-        IR::CompileUnit ir;
-        ASTVisitor visitor(ir);
-        visitor.visitCompUnit(root);
-        std::cout << ir << std::endl;
-
-    } catch (SyntaxError &e) {
-    cout << "error: " << e.what() << '\n';
-    return EXIT_FAILURE;
-}
-
+    //生成中间代码
+    IR::CompileUnit ir;
+    ASTVisitor visitor(ir);
+    visitor.visitCompUnit(root);
+    std::cout << ir << std::endl;
+    cout << "=========================================================================\n";
+    cout << "变量重排后：\n";
+    cout << "=========================================================================\n\n";
+    //重排变量名
+    reArrangeIR(ir);
+    //输出到显示器
+    std::cout << ir << std::endl;
+    //输出到文件
+    ofstream outfile("/Users/ceshi/Desktop/array.ll");
+    outfile << ir << std::endl;
+    outfile.close();
     
     return 0;
 }
