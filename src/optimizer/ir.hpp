@@ -90,9 +90,6 @@ struct MemObject : Printable {
   // only for global=1, NULL: zero initialization, non-NULL: init by these bytes
   bool is_int = 1;//是否为整数
 
-
-
-
   bool is_const = 0;
   // computed in optimize_passes
 
@@ -139,7 +136,7 @@ struct MemScope : Printable {
   int size;
   // computed after machine irrelavant optimization
   MemObject *new_MemObject(string _name) {//声明一个名字为_name的变量空间
-    MemObject *m = new MemObject(name + "::" + _name, global);
+    MemObject *m = new MemObject( _name, global);
     objects.emplace_back(m);
     m->fa = this;
     return m;
@@ -267,7 +264,7 @@ struct NormalFunc : Func {
 
   std::unordered_set<Reg> thread_local_regs;
   //分配寄存器
-  Reg new_Reg() { return new_Reg("R" + to_string(max_reg_id + 1)); }
+  Reg new_Reg() { return new_Reg("%" + to_string(max_reg_id + 1)); }
   Reg new_Reg(string _name) {
     reg_names.push_back(_name);
     // reg id : 1 .. max_reg_id
@@ -276,7 +273,7 @@ struct NormalFunc : Func {
   }
   //需要区分这里的new_BB和ast_visitor里的new_BB，这里是在函数内新建一个基本块并加入当前函数
   BB *new_BB(string _name = "BB") {
-    BB *bb = new BB(name + "::" + _name + to_string(++max_bb_id));//函数名::基本块名
+    BB *bb = new BB(_name + to_string(++max_bb_id));//函数名::基本块名
     bbs.emplace_back(bb);//将该基本块添加到bbs
     return bb;
   }
@@ -313,7 +310,7 @@ struct CompileUnit : Printable {
   CompileUnit();
   //新建一个一般函数，并返回该函数的指针
   NormalFunc *new_NormalFunc(string _name) {
-    NormalFunc *f = new NormalFunc(_name);
+    NormalFunc *f = new NormalFunc("@" + _name);
     funcs[_name] = unique_ptr<NormalFunc>(f);
     return f;
   }
@@ -382,10 +379,10 @@ struct BinaryOp : Printable {
     return type == ADD || type == MUL || type == EQ || type == NEQ;
   }
   const char *get_name() const {
-    static const char *names[] = {"+",  "-",  "*",  "/", "<",
-                                  "<=", "==", "!=", "%",
-                                  "f+", "f-",  "f*", "f/", "f<",
-                                  "f<=","f==", "f!="};
+    static const char *names[] = {"add",  "sub",  "mul",  "div", "icmp slt",
+                                  "icmp sle", "icmp seq", "icmp sne", "srem",
+                                  "fadd", "fsub",  "fmul", "fdiv", "fcmp olt",
+                                  "fcmp ole","fcmp oeq", "fcmp one"};
     return names[(int)type];
   }
   void print(ostream &os) const override { os << get_name(); }
@@ -470,6 +467,11 @@ struct ftoi : RegWriteInstr{
 struct itof : RegWriteInstr{
     Reg s1;
     itof(Reg d1, Reg s1) : RegWriteInstr(d1), s1(s1) {}
+    void print(ostream &os) const override;
+};
+
+struct Alloca : RegWriteInstr{
+    Alloca(Reg d1) : RegWriteInstr(d1){}
     void print(ostream &os) const override;
 };
 
@@ -569,7 +571,7 @@ struct MemDef : RegWriteInstr {
   // only for array-ssa
   // d1:int
   MemObject *data;
-  // array from arg: data->global=0 data->size=0 data->arg=1 //TODO
+  // array from arg: data->global=0 data->size=0 data->arg=1
   // local array def: data->global=0
   // global array intro: data->global=1
   MemDef(Reg d1, MemObject *data) : RegWriteInstr(d1), data(data) {
@@ -683,7 +685,7 @@ struct PrintContext {
 };
 
 extern PrintContext print_ctx;
-
+//TODO
 struct SetPrintContext {
   const NormalFunc *f0 = NULL;
   SetPrintContext(const NormalFunc *f) {

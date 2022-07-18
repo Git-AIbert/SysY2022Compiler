@@ -30,7 +30,7 @@ void MemScope::print(ostream &os) const {
 }
 
 void BB::print(ostream &os) const { //basic block
-  os << "BB(" << name << "){\n";
+  os << name << ":\n";
   for (auto &x : instrs) {
     os << "\t" << *x;
     if (print_ctx.instr_comment.count(x.get())) {
@@ -38,16 +38,16 @@ void BB::print(ostream &os) const { //basic block
     }
     os << "\n";
   }
-  os << "}\n";
+  os << "\n";
 }
 
 void NormalFunc::print(ostream &os) const {
   SetPrintContext _(this);
-  os << "NormalFunc: " << name << "\n";
-  os << scope << "\n";
-  os << "entry: " << entry->name << "\n";
+  os << "define " << name << "() " << "{\n";
+//  os << scope << "\n";
+//  os << "entry: " << entry->name << "\n";
   for (auto &bb : bbs) os << *bb;
-  os << "\n";
+  os << "}\n";
 }
 
 void CompileUnit::print(ostream &os) const {
@@ -64,27 +64,34 @@ void LoadArg::print(ostream &os) const { os << d1 << " = arg" << id; }
 void ArrayIndex::print(ostream &os) const {
   os << d1 << " = " << s1 << " + " << s2 << " * " << size << " : " << limit;
 }
-void LocalVarDef::print(ostream &os) const { os << "define " << (data->is_int ? "int " : "float ") << data->name; }
+void LocalVarDef::print(ostream &os) const {
+  os << "define " << (data->is_int ? "int " : "float ") << data->name;
+}
 void UnaryOpInstr::print(ostream &os) const {
   os << d1 << " = " << op << " " << s1;
 }
 void BinaryOpInstr::print(ostream &os) const {
-  os << d1 << " = " << s1 << " " << op << " " << s2;
+  os << d1 << " = " << op << " " << s1 << ", " << s2;
 }
-void LoadInstr::print(ostream &os) const { os << d1 << " = M[" << addr << "]"; }
+void LoadInstr::print(ostream &os) const { os << d1 << " = load " << addr << ", align 4"; }
 void ftoi::print(ostream &os) const { os << d1 << " = ftoi " << s1; }
 void itof::print(ostream &os) const { os << d1 << " = itof " << s1; }
+void Alloca::print(ostream &os) const { os << d1 << " = alloca "; }
 void StoreInstr::print(ostream &os) const {
-  os << "M[" << addr << "] = " << s1;
+//  os << "M[" << addr << "] = " << s1;
+    os << "store " << s1 << ", " << addr << ", align 4";
 }
-void JumpInstr::print(ostream &os) const { os << "goto " << target->name; }
+void JumpInstr::print(ostream &os) const { os << "br label " << target->name; }
 void BranchInstr::print(ostream &os) const {
-  os << "goto " << cond << " ? " << target1->name << " : " << target0->name;
+  os << "br " << cond << " , label " << target1->name << " , label " << target0->name;
 }
-void ReturnInstr::print(ostream &os) const { os << "return " << s1; }
+void ReturnInstr::print(ostream &os) const { os << "ret " << s1; }
 
 void CallInstr::print(ostream &os) const {
-  os << d1 << " = " << (ignore_return_value ? "void " : (return_type_is_int ? "int ": "float ")) << f->name;
+    if(!ignore_return_value){
+        os << d1 << " = ";
+    }
+  os << "call " << (ignore_return_value ? "" : (return_type_is_int ? "int ": "float ")) << f->name;
   char c = '(';
   for (auto s : args) {
     os << c << s;

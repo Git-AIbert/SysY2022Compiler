@@ -318,7 +318,7 @@ antlrcpp::Any ASTVisitor::visitConstDef(SysYParser::ConstDefContext *ctx) {
     type.array_dims = get_array_dims(ctx->constExp());
     if(cur_bType_is_int){
         vector<int32_t> init_value = parse_const_init(ctx->constInitVal(), type.array_dims);//获取初始化列表（可能为整数或浮点数），为什么变量不是返回值而是返回已经赋值的寄存器
-        assert(init_value.size() == type.count_elements());//常量初始化，每个元素必须有初始值
+        assert(init_value.size() == type.count_elements());
         if (cur_func) {//局部常量
             if (cur_local_table->resolve(name)) throw DuplicateLocalName(name);
 
@@ -326,7 +326,8 @@ antlrcpp::Any ASTVisitor::visitConstDef(SysYParser::ConstDefContext *ctx) {
             ir_obj->size = type.size();//ir对象的大小
             ir_obj->is_int = cur_bType_is_int;//类型是否为整数
 
-            cur_bb->push(new IR::LocalVarDef(ir_obj));//定义变量，如define main::a
+//            cur_bb->push(new IR::LocalVarDef(ir_obj));//定义变量，如define main::a
+            cur_bb->push(new IR::Alloca(new_reg()));
             IR::Reg start_addr = new_reg();//起始地址
             cur_bb->push(new IR::LoadAddr(start_addr, ir_obj));//start_addr=ir_obj  例如输出的指令R2(2) = &main::a (sp+0): size 32
             for (size_t i = 0; i < init_value.size(); ++i) {
@@ -364,7 +365,8 @@ antlrcpp::Any ASTVisitor::visitConstDef(SysYParser::ConstDefContext *ctx) {
             ir_obj->size = type.size();//ir对象的大小
             ir_obj->is_int = false;//类型是否为整数
 
-            cur_bb->push(new IR::LocalVarDef(ir_obj));//定义变量，如define main::a
+//            cur_bb->push(new IR::LocalVarDef(ir_obj));//定义变量，如define main::a
+            cur_bb->push(new IR::Alloca(new_reg()));
             IR::Reg start_addr = new_reg();//起始地址
             cur_bb->push(new IR::LoadAddr(start_addr, ir_obj));//start_addr=ir_obj  例如输出的指令R2(2) = &main::a (sp+0): size 32
             for (size_t i = 0; i < init_value.size(); ++i) {
@@ -421,7 +423,8 @@ antlrcpp::Any ASTVisitor::visitUninitVarDef(SysYParser::UninitVarDefContext *ctx
     if (cur_func) {//在函数内部，声明局部变量
         if (cur_local_table->resolve(name)) throw DuplicateLocalName(name);//检查局部变量表是否已经声明
         ir_obj = cur_func->scope.new_MemObject(name);//在作用域内新建一个名字为name的内存对象，用来保存当前声明的变量
-        cur_bb->push(new IR::LocalVarDef(ir_obj));//基本块添加变量声明指令，为什么要这样声明
+//        cur_bb->push(new IR::LocalVarDef(ir_obj));//基本块添加变量声明指令，为什么要这样声明
+        cur_bb->push(new IR::Alloca(new_reg()));
         cur_local_table->register_var(name, ir_obj, type);//本地变量符号表中注册该变量
     } else {//声明全局变量
         if (global_var.resolve(name) || functions.resolve(name))
@@ -557,7 +560,8 @@ antlrcpp::Any ASTVisitor::visitInitVarDef(SysYParser::InitVarDefContext *ctx) {
     if (cur_func) {//局部变量
         if (cur_local_table->resolve(name)) throw DuplicateLocalName(name);
         ir_obj = cur_func->scope.new_MemObject(name);
-        cur_bb->push(new IR::LocalVarDef(ir_obj));
+//        cur_bb->push(new IR::LocalVarDef(ir_obj));
+        cur_bb->push(new IR::Alloca(new_reg()));
         cur_local_table->register_var(name, ir_obj, type);
         vector<optional<IR::Reg>> init = parse_var_init(ctx->initVal(), type.array_dims);//获取初始化的值列表，值放在寄存器中
         assert(init.size() == type.count_elements());
@@ -612,7 +616,8 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
     cur_local_table = new_variable_table(&global_var);//新建一个局部符号表
     if (name == "main") {
         found_main = true;//标记找到主函数了
-        cur_bb->push(new IR::CallInstr(new_reg(), init_func, vector<IR::Reg>{}, true, true));//new_reg() = .init(vector<IR::Reg>{})
+        IR::Reg reg;
+        cur_bb->push(new IR::CallInstr(reg, init_func, vector<IR::Reg>{}, true, true));//new_reg() = .init(vector<IR::Reg>{})
         if (!cur_funcType_is_int)
             throw InvalidMainFuncInterface("main function should return int");
         if (params.size() > 0)
@@ -621,7 +626,8 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
 
     Type type;
     IR::MemObject *ir_obj = cur_func->scope.new_MemObject("return");
-    cur_bb->push(new IR::LocalVarDef(ir_obj));
+//    cur_bb->push(new IR::LocalVarDef(ir_obj));
+    cur_bb->push(new IR::Alloca(new_reg()));
     return_addr = new_reg();
     IR::Reg zero = new_reg();
     cur_bb->push(new IR::LoadAddr(return_addr, ir_obj));//start_addr寄存器载入变量首地址
@@ -641,13 +647,15 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
             cur_func->scope.set_arg(i, obj);
             cur_local_table->register_var(params[i].first, nullptr, params[i].second);
             cur_local_table->resolve(params[i].first)->arg_id = i;
-            cur_bb->push(new IR::LocalVarDef(obj));
+//            cur_bb->push(new IR::LocalVarDef(obj));
+            cur_bb->push(new IR::Alloca(new_reg()));
         } else {//参数是普通变量
             IR::MemObject *obj = cur_func->scope.new_MemObject(params[i].first);//在当前函数的作用域内新建一个名为参数名的内存对象
             obj->size = params[i].second.size();//对象的大小为参数类型的大小
             obj->is_int = true;
             cur_local_table->register_var(params[i].first, obj, params[i].second);//当前的局部变量表中注册该参数
-            cur_bb->push(new IR::LocalVarDef(obj));
+//            cur_bb->push(new IR::LocalVarDef(obj));
+            cur_bb->push(new IR::Alloca(new_reg()));
             IR::Reg value = new_reg(), addr = new_reg();
             cur_bb->push(new IR::LoadArg(value, i));//value = arg + id;
             cur_bb->push(new IR::LoadAddr(addr, obj));//addr = obj
@@ -663,8 +671,8 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
 //        cur_bb->push(new IR::JumpInstr(return_bb));//跳转到返回基本块
 //        return_value.emplace_back(zero, cur_bb);//为返回块的phi指令做准备，return_value为返回块phi指令的（基本块，值）对
         IR::Reg ret_value = cur_func->new_Reg();//当前函数内新建一个寄存器，作为phi指令的左值
-        IR::PhiInstr *inst = new IR::PhiInstr(ret_value);//phi指令的左值
-        inst->uses = return_value;//phi指令的（基本块，值）对
+//        IR::PhiInstr *inst = new IR::PhiInstr(ret_value);//phi指令的左值
+//        inst->uses = return_value;//phi指令的（基本块，值）对
 //        return_bb->push(inst);//将phi指令放入返回基本块
         return_bb->push(new IR::LoadInstr(ret_value, return_addr));
         return_bb->push(new IR::ReturnInstr(ret_value, false));//返回基本块内添加ret指令，设置为不忽略返回值
@@ -728,11 +736,9 @@ antlrcpp::Any ASTVisitor::visitAssignment(SysYParser::AssignmentContext *ctx) {
     IRValue lhs = ctx->lVal()->accept(this),//左值，寄存器保存的是个地址
     rhs = to_IRValue(ctx->exp()->accept(this));//表达式的值
     if (!lhs.assignable())
-        throw AssignmentTypeError("left hand side '" + ctx->lVal()->getText() +
-                                  "' is not assignable");
+        throw AssignmentTypeError("left hand side '" + ctx->lVal()->getText() + "' is not assignable");
     if (!lhs.type.check_assign(rhs.type))
-        throw AssignmentTypeError("type error on assignment '" + ctx->getText() +
-                                  "'");
+        throw AssignmentTypeError("type error on assignment '" + ctx->getText() + "'");
     IR::Reg rhs_value = get_value(rhs);
     if(lhs.isInt() != rhs.isInt()){
         IR::Reg  conv_value = new_reg();
@@ -867,6 +873,7 @@ antlrcpp::Any ASTVisitor::visitReturnStmt(SysYParser::ReturnStmtContext *ctx) {
                 }
                 ret_reg = conv_reg;
             }
+            cur_bb->push(new IR::StoreInstr(return_addr, ret_reg));//
             cur_bb->push(new IR::JumpInstr(return_bb));
             return_value.emplace_back(ret_reg, cur_bb);
         } else
@@ -1005,25 +1012,22 @@ antlrcpp::Any ASTVisitor::visitUnary1(SysYParser::Unary1Context *ctx) {
 antlrcpp::Any ASTVisitor::visitUnary2(SysYParser::Unary2Context *ctx) {
     if (mode == compile_time)
         throw CompileTimeValueEvalFail("function call occurs in compile-time constant expression");
+
     string func_name = ctx->Identifier()->getText();
     FunctionTableEntry *entry = functions.resolve(func_name);
     if (!entry) throw UnrecognizedFuncName(func_name);
     vector<variant<IR::MemObject *, IRValue>> args;
     if (ctx->funcRParams())
-        args = ctx->funcRParams()
-                ->accept(this)
-                .as<vector<variant<IR::MemObject *, IRValue>>>();
+        args = ctx->funcRParams()->accept(this).as<vector<variant<IR::MemObject *, IRValue>>>();
     if (args.size() < entry->interface.args_type.size())
         throw InvalidFuncCallArg("wrong number of function arguments");
-    if (args.size() > entry->interface.args_type.size() &&
-        !entry->interface.variadic)
+    if (args.size() > entry->interface.args_type.size() && !entry->interface.variadic)
         throw InvalidFuncCallArg("wrong number of function arguments");
     vector<IR::Reg> arg_regs;
     for (size_t i = 0; i < args.size(); ++i) {
         if (IRValue *cur = std::get_if<IRValue>(&args[i])) {
             if (i < entry->interface.args_type.size()) {
-                if (Type *interface_type =
-                        std::get_if<Type>(&entry->interface.args_type[i])) {
+                if (Type *interface_type = std::get_if<Type>(&entry->interface.args_type[i])) {
                     if (!interface_type->check_assign(cur->type))
                         throw InvalidFuncCallArg("type error on function argument");
                     if (interface_type->is_array())
@@ -1065,7 +1069,8 @@ antlrcpp::Any ASTVisitor::visitUnary2(SysYParser::Unary2Context *ctx) {
         IRValue ret(functionInterface.return_value_is_int, false, return_reg);
         return ret;
     } else {
-        cur_bb->push(new IR::CallInstr(new_reg(), entry->ir_func, arg_regs, true, true));
+        IR::Reg reg;
+        cur_bb->push(new IR::CallInstr(reg, entry->ir_func, arg_regs, true, true));
         return nullptr;
     }
 }

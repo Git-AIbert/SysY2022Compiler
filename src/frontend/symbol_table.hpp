@@ -7,15 +7,12 @@
 #include <vector>
 
 #include "common/common.hpp"
-//#include "frontend/init_value.hpp"
-//#include "frontend/exp_value.hpp"
 #include "optimizer/ir.hpp"
 
 //类型
 struct Type {
   std::vector<MemSize> array_dims;//每个维度的大小
   bool is_const, omit_first_dim, is_int;//是否为常量，是否省略第一维
-
 
   Type();
   Type(bool is_int);
