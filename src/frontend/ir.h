@@ -311,12 +311,13 @@ namespace IR{
         enum UType{
             ZEXT = 0,
             FTOI = 1,
-            ITOF = 2
+            ITOF = 2,
+            FNEG = 3
         } type;
 
         UnaryOperator(UType x) : type(x){}
         const string get_name() const {
-            static const string names[] = {"zext",  "fptosi",  "sitofp" };
+            static const string names[] = {"zext",  "fptosi",  "sitofp", "fneg" };
             return names[(int)type];
         }
         void print(ostream &os) const override;

@@ -352,10 +352,11 @@ namespace IR{
         << right_value->getType() << " " << right_value->getValue() << ", align 4";
     }
 
-    void UnaryOperator::print(ostream &os) const {os << get_name(); }
+    void UnaryOperator::print(ostream &os) const { os << get_name(); }
 
     void UnaryOperation::print(ostream &os) const {
-        os << left_value->getValue() << " = " << op << " " << *right_value << " to " << left_value->getType();
+        os << left_value->getValue() << " = " << op << " " << *right_value;
+        if(op.type != UnaryOperator::FNEG) os << " to " << left_value->getType();
     }
 
     void BinaryOperator::print(ostream &os) const {os << get_name(); }

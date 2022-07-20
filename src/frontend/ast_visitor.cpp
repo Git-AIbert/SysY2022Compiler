@@ -80,8 +80,8 @@ void ASTVisitor::register_lib_functions(){
     register_lib_function("putfarray", Func::Void, {Type(Type::i32), UnknownLengthFloatArray});
     //TODO:putf
     //计时函数
-    register_lib_function("starttime", Func::Void, {});
-    register_lib_function("stoptime", Func::Void, {});
+    register_lib_function("_sysy_starttime", Func::Void, {Type(Type::i32)});
+    register_lib_function("_sysy_stoptime", Func::Void, {Type(Type::i32)});
 }
 
 VariableTable *ASTVisitor::new_variable_table(VariableTable *parent) {
@@ -805,12 +805,21 @@ antlrcpp::Any ASTVisitor::visitUnary1(SysYParser::Unary1Context *ctx) {
 
 antlrcpp::Any ASTVisitor::visitUnary2(SysYParser::Unary2Context *ctx) {
     string func_name = ctx->Identifier()->getText();
+    if(func_name == "starttime") func_name = "_sysy_starttime";
+    if(func_name == "stoptime") func_name = "_sysy_stoptime";
+
     Func *func = functions.resolve(func_name);
     if(LibFunc *libFunc = dynamic_cast<LibFunc *>(func)){
         if(!libFunc->used){
             ir.global_BB.push(new FuncDeclInstr(libFunc));
             libFunc->used = true;
         }
+    }
+
+    if(func_name == "_sysy_starttime" || func_name == "_sysy_stoptime"){
+        vector<IRValue *> args = {new IntConstant(ctx->start->getLine())};
+        cur_bb->push(new Call(nullptr, func, args));
+        return nullptr;
     }
 
     vector<IRValue *> args;
@@ -888,7 +897,7 @@ antlrcpp::Any ASTVisitor::visitUnary3(SysYParser::Unary3Context *ctx) {
             if(lhs->isI32()){
                 cur_bb->push(new BinaryOperation(res, new IntConstant(0), lhs, BinaryOperator::SUB));
             } else{
-                cur_bb->push(new BinaryOperation(res, new FloatConstant(0), lhs, BinaryOperator::FSUB));
+                cur_bb->push(new UnaryOperation(res, lhs, UnaryOperator::FNEG));
             }
             return ExpValue{res, false};
             break;
