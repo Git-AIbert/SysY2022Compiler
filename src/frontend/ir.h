@@ -15,13 +15,13 @@ namespace IR{
     ostream &operator<<(ostream &os, const Printable &r);
 
     struct Type : Printable{
-        enum BasicType{i32, Float, i1} basic_type;
+        enum BasicType{i1, i32, Float} basic_type;
         vector<int> array_dims;
         int star = 0;
         bool is_const = false;
 
         const char* getBasicType() const{
-            static const char *names[] = {"i32", "float", "i1"};
+            static const char *names[] = {"i1", "i32", "float"};
             return names[(int)basic_type];
         }
         bool isArray() const { return !array_dims.empty(); }
@@ -57,9 +57,13 @@ namespace IR{
 
         IRValue(bool is_var) : is_var(is_var){}
         virtual string getType(int minus_star = 0) const = 0;
+        virtual int getTypeLevel() const;
         virtual string getValue() const = 0;
         bool isVar(){ return is_var; }
         bool isConstant(){ return !is_var; }
+        virtual bool isI32() const = 0;
+        virtual bool isI1() const = 0;
+        virtual bool isFloat() const = 0;
     };
 
     struct Constant : IRValue{
@@ -71,12 +75,12 @@ namespace IR{
         virtual Constant *operator-() = 0;
         virtual Constant *operator!() = 0;
         const char* getBasicType() const{
-            static const char *names[] = {"i32", "float", "i1"};
+            static const char *names[] = {"i1", "i32", "float"};
             return names[(int)basic_type];
         }
-        bool isInt(){return basic_type == Type::i32; }
-        bool isFloat(){return basic_type == Type::Float; }
-        bool isBool(){return basic_type == Type::i1; }
+        bool isI32() const override{ return basic_type == Type::i32; }
+        bool isFloat() const override{ return basic_type == Type::Float; }
+        bool isI1() const override{ return basic_type == Type::i1; }
         virtual bool isTrue() = 0;
     };
 
@@ -109,7 +113,7 @@ namespace IR{
         float value;
 
         FloatConstant(float value) : value(value), Constant(Type::Float){}
-        string getValue() const override{ return to_string(value); }
+        string getValue() const override;
         void print(ostream &os) const override;
         Constant *operator-() override;
         Constant *operator!() override;
@@ -141,9 +145,9 @@ namespace IR{
         virtual string getValue() const override{ return name; }
         int count_elements() const;
         bool isArray() const{ return type.isArray(); }
-        bool isI32() const{ return type.isI32(); }
-        bool isFloat() const{ return type.isFloat(); }
-        bool isI1() const{ return type.isI1(); }
+        bool isI32() const override { return type.isI32(); }
+        bool isFloat() const override{ return type.isFloat(); }
+        bool isI1() const override{ return type.isI1(); }
         bool isConst() const{ return type.is_const; }
         bool isPtr() const{ return type.star; }
         bool hasInit() const{ return !init_value.empty(); }
@@ -155,20 +159,23 @@ namespace IR{
     struct BB : Printable{
         string name;
         list<Instr *> instrs;
+        vector<BB *> preds;
 
+        ~BB(){ for(auto instr : instrs) delete instr; }
         BB() : name(){}
         BB(string name) : name(name){}
         void push(Instr *x) { instrs.push_back(x); }
+        void add_pred(BB *bb) { preds.push_back(bb); }
         void print(ostream &os) const override;
     };
 
     struct Func : Printable{
         string name;
-        enum ReturnType {Int, Float, Void} return_type;
+        enum ReturnType {Void, Int, Float} return_type;
         vector<Type> args_type;
 
         const char* getReturnType() const{
-            static const char *names[] = {"i32", "float", "void"};
+            static const char *names[] = {"void", "i32", "float"};
             return names[(int)return_type];
         }
         Func(){}
@@ -341,15 +348,22 @@ namespace IR{
             GE = 12,
             LT = 13,
             LE = 14,
-            XOR = 15
+            UEQ = 15,
+            UNE = 16,
+            UGT = 17,
+            UGE = 18,
+            ULT = 19,
+            ULE = 20,
+            XOR = 21,
         } type;
 
         BinaryOperator(BType x) : type(x) {}
         const string get_name() const {
-            static const string names[] = {"add nsw",  "sub nsw",  "mul nsw",  "sdiv", "srem",
-                                          "fadd", "fsub",  "fmul", "fdiv",
-                                          "icmp eq", "icmp ne", "icmp sgt", "icmp sge", "icmp slt", "icmp sle",
-                                          "xor"};
+            static const string names[] = {"add nsw",  "sub nsw",  "mul nsw",  "sdiv", "srem",//整数算术运算
+                                          "fadd", "fsub",  "fmul", "fdiv",//浮点数算数运算
+                                          "icmp eq", "icmp ne", "icmp sgt", "icmp sge", "icmp slt", "icmp sle",//整数关系运算
+                                          "fcmp ueq", "fcmp une", "fcmp ugt", "fcmp uge", "fcmp ult", "fcmp ule",//浮点数关系运算
+                                          "xor"};//逻辑运算
             return names[(int)type];
         }
         void print(ostream &os) const override;

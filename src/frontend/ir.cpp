@@ -6,8 +6,8 @@ if(auto obj_T = dynamic_cast<T *>(obj)){    \
 }
 
 #define const_binary_operation(op)                                          \
-if(lhs->isInt()){                                                           \
-    if(rhs->isInt()){                                                       \
+if(lhs->isI32()){                                                           \
+    if(rhs->isI32()){                                                       \
         int lhs_int = dynamic_cast<IntConstant *>(lhs)->value,              \
             rhs_int = dynamic_cast<IntConstant *>(rhs)->value;              \
         return new IntConstant(lhs_int op rhs_int);                         \
@@ -20,7 +20,7 @@ if(lhs->isInt()){                                                           \
     return nullptr;                                                         \
 }                                                                           \
 if(lhs->isFloat()){                                                         \
-    if(rhs->isInt()){                                                       \
+    if(rhs->isI32()){                                                       \
         float lhs_float = dynamic_cast<FloatConstant *>(lhs)->value;        \
         int rhs_int = dynamic_cast<IntConstant *>(rhs)->value;              \
         return new FloatConstant(lhs_float op rhs_int);                     \
@@ -35,7 +35,7 @@ if(lhs->isFloat()){                                                         \
 return nullptr;                                                             \
 
 #define rhs_relation(op)                                                    \
-if(rhs->isInt()){                                                           \
+if(rhs->isI32()){                                                           \
     int rhs_value = dynamic_cast<IntConstant *>(rhs)->value;                \
     return lhs_value op rhs_value ? True : False;                           \
 }                                                                           \
@@ -43,14 +43,14 @@ if(rhs->isFloat()){                                                         \
     float rhs_value = dynamic_cast<FloatConstant *>(rhs)->value;            \
     return lhs_value op rhs_value ? True : False;                           \
 }                                                                           \
-if(rhs->isBool()){                                                          \
+if(rhs->isI1()){                                                          \
     int rhs_value = dynamic_cast<BoolConstant *>(rhs)->value;               \
     return lhs_value op rhs_value ? True : False;                           \
 }                                                                           \
 return nullptr;
 
 #define const_relation_operation(op)                                        \
-if(lhs->isInt()){                                                           \
+if(lhs->isI32()){                                                           \
     int lhs_value = dynamic_cast<IntConstant *>(lhs)->value;                \
     rhs_relation(op)                                                        \
 }                                                                           \
@@ -58,11 +58,13 @@ if(lhs->isFloat()){                                                         \
     float lhs_value = dynamic_cast<FloatConstant *>(lhs)->value;            \
     rhs_relation(op)                                                        \
 }                                                                           \
-if(lhs->isBool()){                                                          \
+if(lhs->isI1()){                                                          \
     int lhs_value = dynamic_cast<BoolConstant *>(lhs)->value;               \
     rhs_relation(op)                                                        \
 }                                                                           \
 return nullptr;
+
+
 
 namespace IR{
     ostream &operator<<(ostream &os, const Printable &r) {
@@ -84,18 +86,9 @@ namespace IR{
 
     void Type::print(ostream &os) const {}
 
-    int Var::count_elements() const{
-        int ret = 1;
-        for (int i : type.array_dims) ret *= i;
-        return ret;
-    }
-
-    void Var::print(ostream &os) const {
-        if(isConst() && !isPtr()){
-            os << getType() << " " << *init_value[0];
-        } else{
-            os << getType() << " " << name;
-        }
+    int IRValue::getTypeLevel() const {
+        if(isI1()) return 0;
+        return isI32() ? 1 : 2;
     }
 
     Constant *add(Constant *lhs, Constant *rhs) {
@@ -160,6 +153,18 @@ namespace IR{
         os << getBasicType() << " " << value;
     }
 
+    string FloatConstant::getValue() const{
+        union{
+            double x;
+            unsigned char s[8];
+        } float2hex;
+        float2hex.x=value;
+        char str[17];
+        str[16] = '\0';
+        sprintf(str, "0x%02X%02X%02X%02X%02X%02X%02X%02X",float2hex.s[7],float2hex.s[6],float2hex.s[5],float2hex.s[4],float2hex.s[3],float2hex.s[2],float2hex.s[1],float2hex.s[0]);
+        return str;
+    }
+
     Constant *FloatConstant::operator-() {
         value = -value;
         return this;
@@ -174,7 +179,7 @@ namespace IR{
     }
 
     void FloatConstant::print(ostream &os) const {
-        os << getBasicType() << " " << value;
+        os << getBasicType() << " " << getValue();
     }
 
     Constant *BoolConstant::operator-() {
@@ -193,12 +198,33 @@ namespace IR{
         os << getBasicType() << " " << (value ? "true" : "false");
     }
 
+    int Var::count_elements() const{
+        int ret = 1;
+        for (int i : type.array_dims) ret *= i;
+        return ret;
+    }
+
+    void Var::print(ostream &os) const {
+        if(isConst() && !isPtr()){
+            os << getType() << " " << *init_value[0];
+        } else{
+            os << getType() << " " << name;
+        }
+    }
+
     void BB::print(ostream &os) const {
-        os << name.substr(1) << ":\n";
+        os << name.substr(1) << ":";
+        if(!preds.empty()){
+            os << "                                               ; preds = ";
+            for(int i = 0; i < preds.size(); i++){
+                if(i) os << ", ";
+                os << preds[i]->name;
+            }
+        }
+        os << "\n";
         for (auto &x : instrs) {
             os << "\t" << *x << "\n";
         }
-        os << "\n";
     }
 
     void LibFunc::print(ostream &os) const {
@@ -224,10 +250,9 @@ namespace IR{
                 for (auto &x : bb->instrs) {
                     os << "\t" << *x << "\n";
                 }
-                os << "\n";
                 continue;
             }
-            os << *bb;
+            os << "\n" << *bb;
         }
         os << "}\n";
     }
@@ -238,6 +263,9 @@ namespace IR{
         for (auto &instr : global_BB.instrs) os << *instr << "\n";
         os << "\n";
         for (auto &f : funcs) os << *f.second << "\n";
+        os << "attributes #0 = { noinline nounwind optnone \"frame-pointer\"=\"all\" \"min-legal-vector-width\"=\"0\" \"no-trapping-math\"=\"true\" \"stack-protector-buffer-size\"=\"8\" \"target-cpu\"=\"arm1176jzf-s\" \"target-features\"=\"+armv6kz,+dsp,+fp64,+strict-align,+vfp2,+vfp2sp,-aes,-d32,-fp-armv8,-fp-armv8d16,-fp-armv8d16sp,-fp-armv8sp,-fp16,-fp16fml,-fullfp16,-neon,-sha2,-thumb-mode,-vfp3,-vfp3d16,-vfp3d16sp,-vfp3sp,-vfp4,-vfp4d16,-vfp4d16sp,-vfp4sp\" }\n"
+//              "attributes #1 = { argmemonly nofree nounwind willreturn writeonly }\n"
+              "attributes #1 = { \"frame-pointer\"=\"all\" \"no-trapping-math\"=\"true\" \"stack-protector-buffer-size\"=\"8\" \"target-cpu\"=\"arm1176jzf-s\" \"target-features\"=\"+armv6kz,+dsp,+fp64,+strict-align,+vfp2,+vfp2sp,-aes,-d32,-fp-armv8,-fp-armv8d16,-fp-armv8d16sp,-fp-armv8sp,-fp16,-fp16fml,-fullfp16,-neon,-sha2,-thumb-mode,-vfp3,-vfp3d16,-vfp3d16sp,-vfp3sp,-vfp4,-vfp4d16,-vfp4d16sp,-vfp4sp\" }";
     }
 }
 

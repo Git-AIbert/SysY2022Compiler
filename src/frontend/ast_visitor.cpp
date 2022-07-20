@@ -8,6 +8,50 @@ using std::string;
 using std::variant;
 using std::vector;
 
+#define dfs_init(ScalarInitValContext, ListInitvalContext, exp, dfs_init, initVal)      \
+int total_size = 1, child_size = 1;                                                     \
+for (size_t i = 0; i < shape.size(); ++i) {                                             \
+    total_size *= shape[i];                                                             \
+    if (i > 0) child_size *= shape[i];                                                  \
+}                                                                                       \
+if (total_size == 0) return;                                                            \
+vector<int> child_shape = shape;                                                        \
+child_shape.erase(child_shape.begin());                                                 \
+int cnt = 0;                                                                            \
+for (auto child : node->initVal()) {                                                    \
+    if (auto scalar_child = dynamic_cast<SysYParser::ScalarInitValContext *>(child)) {  \
+        ExpValue expValue = scalar_child->exp()->accept(this);                          \
+        IRValue *conv = dynamic_cast<IRValue *>(expValue.value);                        \
+        if(expValue.is_left_value){                                                     \
+            conv = to_right_value(conv);                                                \
+        }                                                                               \
+        conv = (this->*typeCast[decl_type])(conv);                                      \
+        var->init_value.push_back(conv);                                                \
+        ++cnt;                                                                          \
+    } else{                                                                             \
+        auto list_child = dynamic_cast<SysYParser::ListInitvalContext *>(child);        \
+        dfs_init(list_child, child_shape, var);                                         \
+        cnt += child_size;                                                              \
+    }                                                                                   \
+}                                                                                       \
+while (cnt < total_size) {                                                              \
+    var->init_value.emplace_back(var->isI32() ? (IRValue *)new IntConstant(0) : (IRValue *)new FloatConstant(0));\
+    ++cnt;                                                                              \
+}                                                                                       \
+
+#define parse_init(ScalarInitValContext, ListInitvalContext, exp, dfs_init)             \
+if(auto scalar_root = dynamic_cast<SysYParser::ScalarInitValContext *>(root)){          \
+    ExpValue expValue = scalar_root->exp()->accept(this);                               \
+    IRValue *conv = dynamic_cast<IRValue *>(expValue.value);                            \
+    if(expValue.is_left_value){                                                         \
+        conv = to_right_value(conv);                                                    \
+    }                                                                                   \
+    conv = (this->*typeCast[decl_type])(conv);                                          \
+    var->init_value.push_back(conv);                                                    \
+    return;                                                                             \
+}                                                                                       \
+dfs_init(dynamic_cast<SysYParser::ListInitvalContext *>(root), var->type.array_dims, var);
+
 int ASTVisitor::s2i(string str){
     if(str[0] == '0'){
         if(str.length() > 1 && str[1] == 'x') return stoi(str, 0, 16);
@@ -76,7 +120,6 @@ IRValue *ASTVisitor::to_right_value(IRValue *left_value){//如果是常量地址
         } else{
             return new FloatConstant(dynamic_cast<FloatConstant *>(var->init_value[0])->value);
         }
-        //TODO:常量数组的值
     }
     Var *conv = cur_func->new_Var(var->type);
     conv->type.star--;
@@ -84,24 +127,89 @@ IRValue *ASTVisitor::to_right_value(IRValue *left_value){//如果是常量地址
     return conv;
 }
 
-Var *ASTVisitor::to_i1(Var *var){
-    if(var->isI1()) return var;
-    else{
-        Var *res= cur_func->new_Var();
-        res->type.basic_type = Type::i1;
-        cur_bb->push(new BinaryOperation(res, var, new IntConstant(0), BinaryOperator::NE));
-        return res;
+IRValue *ASTVisitor::to_i1(IRValue *irValue){
+    if(irValue->isVar()){
+        Var *var = dynamic_cast<Var *>(irValue);
+        if(var->isI1()) return var;
+        else{
+            Var *res= cur_func->new_Var();
+            res->type.basic_type = Type::i1;
+            if(var->isI32()){
+                cur_bb->push(new BinaryOperation(res, var, new IntConstant(0), BinaryOperator::NE));
+            } else{
+                cur_bb->push(new BinaryOperation(res, var, new FloatConstant(0), BinaryOperator::UNE));
+            }
+            return res;
+        }
+    } else{
+        Constant *constant = dynamic_cast<Constant *>(irValue);
+        if(constant->isI1()) return constant;
+        if(constant->isI32()){
+            int value = dynamic_cast<IntConstant *>(constant)->value;
+            return value ? True : False;
+        } else{
+            float value = dynamic_cast<FloatConstant *>(constant)->value;
+            return value ? True : False;
+        }
     }
 }
 
-Var *ASTVisitor::to_i32(Var *var){
-    if(var->isI32()) return var;
-    else{
-        Var *res= cur_func->new_Var();
-        res->type.basic_type = Type::i32;
-        cur_bb->push(new UnaryOperation(res, var, UnaryOperator::ZEXT));
-        return res;
+IRValue *ASTVisitor::to_i32(IRValue *irValue){
+    if(irValue->isVar()){
+        Var *var = dynamic_cast<Var *>(irValue);
+        if(var->isI32()) return var;
+        else{
+            Var *res= cur_func->new_Var();
+            res->type.basic_type = Type::i32;
+            if(var->isI1()){
+                cur_bb->push(new UnaryOperation(res, var, UnaryOperator::ZEXT));
+            } else{
+                cur_bb->push(new UnaryOperation(res, var, UnaryOperator::FTOI));
+            }
+            return res;
+        }
+    } else{
+        Constant *constant = dynamic_cast<Constant *>(irValue);
+        if(constant->isI32()) return constant;
+        if(constant->isI1()){
+            return new IntConstant(dynamic_cast<BoolConstant *>(constant)->value);
+        } else{
+            return new IntConstant(dynamic_cast<FloatConstant *>(constant)->value);
+        }
     }
+}
+
+IRValue *ASTVisitor::to_float(IRValue *irValue){
+    if(irValue->isVar()){
+        Var *var = dynamic_cast<Var *>(irValue);
+        if(var->isFloat()) return var;
+        else{
+            Var *res = cur_func->new_Var();
+            res->type.basic_type = Type::Float;
+            if(var->isI1()){
+                Var *temp = cur_func->new_Var();
+                temp->type.basic_type = Type::i32;
+                cur_bb->push(new UnaryOperation(temp, var, UnaryOperator::ZEXT));
+            }
+            cur_bb->push(new UnaryOperation(res, var, UnaryOperator::ITOF));
+            return res;
+        }
+    } else{
+        Constant *constant = dynamic_cast<Constant *>(irValue);
+        if(constant->isFloat()) return constant;
+        if(constant->isI1()){
+            return new FloatConstant(dynamic_cast<BoolConstant *>(constant)->value);
+        } else{
+            return new FloatConstant(dynamic_cast<IntConstant *>(constant)->value);
+        }
+    }
+
+}
+
+void ASTVisitor::toSameType(IRValue *&lhs, IRValue *&rhs) {
+    int typeL = max(lhs->getTypeLevel(), rhs->getTypeLevel());
+    lhs = (this->*typeCast[typeL])(lhs);
+    rhs = (this->*typeCast[typeL])(rhs);
 }
 
 antlrcpp::Any ASTVisitor::to_CondJumpList(antlrcpp::Any value){
@@ -159,73 +267,11 @@ antlrcpp::Any ASTVisitor::visitDecl(SysYParser::DeclContext *ctx) {
 //-----------------------------------------------------------------------------
 
 void ASTVisitor::dfs_const_init(SysYParser::ListConstInitValContext *node, const vector<int> &shape, Var *var){
-    int total_size = 1, child_size = 1;
-    for (size_t i = 0; i < shape.size(); ++i) {
-        total_size *= shape[i];
-        if (i > 0) child_size *= shape[i];
-    }
-    if (total_size == 0) return;
-    vector<int> child_shape = shape;
-    child_shape.erase(child_shape.begin());
-    int cnt = 0;
-    for (auto child : node->constInitVal()) {
-        if (auto scalar_child = dynamic_cast<SysYParser::ScalarConstInitValContext *>(child)) {
-            ExpValue expValue = scalar_child->constExp()->accept(this);
-            IRValue *conv = dynamic_cast<IRValue *>(expValue.value);
-            if(expValue.is_left_value){
-                conv = to_right_value(conv);
-            }
-            var->init_value.push_back(conv);
-            ++cnt;
-        } else{
-            auto list_child = dynamic_cast<SysYParser::ListConstInitValContext *>(child);
-            dfs_const_init(list_child, child_shape, var);
-            cnt += child_size;
-        }
-    }
-    while (cnt < total_size) {
-        var->init_value.emplace_back(new IntConstant(0));
-        ++cnt;
-    }
+    dfs_init(ScalarConstInitValContext, ListConstInitValContext, constExp, dfs_const_init, constInitVal)
 }
 
 void ASTVisitor::parse_const_init(Var* var, SysYParser::ConstInitValContext *root){
-    if(auto scalar_root = dynamic_cast<SysYParser::ScalarConstInitValContext *>(root)){
-        ExpValue expValue = scalar_root->constExp()->accept(this);
-        IRValue *conv = dynamic_cast<IRValue *>(expValue.value);
-        if(expValue.is_left_value){
-            conv = to_right_value(conv);
-        }
-        var->init_value.push_back(conv);
-        return;
-    }
-    dfs_const_init(dynamic_cast<SysYParser::ListConstInitValContext *>(root), var->type.array_dims, var);
-}
-
-void ASTVisitor::gen_const_init_ir(Var *start_addr){
-    if(!start_addr->isArray())
-        cur_bb->push(new StoreInstr(start_addr->init_value[0], start_addr));
-    else{
-        Type type;
-        type.basic_type = Type::i32;
-        type.star = 1;
-        type.is_const = false;
-        Var *start = cur_func->new_Var(type);
-        vector<IRValue *> offset;
-        for(int i = 0; i <= start_addr->type.array_dims.size(); i++){
-            offset.push_back(new IntConstant(0));
-        }
-        cur_bb->push(new GetElementPtr(start, start_addr, offset));
-        cur_bb->push(new StoreInstr(start_addr->init_value[0], start));
-
-        Var *var;
-        for(int i = 1; i < start_addr->init_value.size(); i++){
-//            if(start_addr->init_value[i]->isConstant() && dynamic_cast<IntConstant *>(start_addr->init_value[i])->value == 0) continue;
-            var = cur_func->new_Var(type);
-            cur_bb->push(new GetElementPtr(var, start, {new IntConstant(i)}));
-            cur_bb->push(new StoreInstr(start_addr->init_value[i], var));
-        }
-    }
+    parse_init(ScalarConstInitValContext, ListConstInitValContext, constExp, dfs_const_init)
 }
 
 antlrcpp::Any ASTVisitor::visitConstDecl(SysYParser::ConstDeclContext *ctx) {
@@ -277,47 +323,11 @@ antlrcpp::Any ASTVisitor::visitListConstInitVal(SysYParser::ListConstInitValCont
 
 //-----------------------------------------------------------------------------
 void ASTVisitor::dfs_var_init(SysYParser::ListInitvalContext *node, const vector<int> &shape, Var *var){
-    int total_size = 1, child_size = 1;
-    for (size_t i = 0; i < shape.size(); ++i) {
-        total_size *= shape[i];
-        if (i > 0) child_size *= shape[i];
-    }
-    if (total_size == 0) return;
-    vector<int> child_shape = shape;
-    child_shape.erase(child_shape.begin());
-    int cnt = 0;
-    for (auto child : node->initVal()) {
-        if (auto scalar_child = dynamic_cast<SysYParser::ScalarInitValContext *>(child)) {
-            ExpValue expValue = scalar_child->exp()->accept(this);
-            IRValue *conv = dynamic_cast<IRValue *>(expValue.value);
-            if(expValue.is_left_value){
-                conv = to_right_value(conv);
-            }
-            var->init_value.push_back(conv);
-            ++cnt;
-        } else{
-            auto list_child = dynamic_cast<SysYParser::ListInitvalContext *>(child);
-            dfs_var_init(list_child, child_shape, var);
-            cnt += child_size;
-        }
-    }
-    while (cnt < total_size) {
-        var->init_value.emplace_back(new IntConstant(0));
-        ++cnt;
-    }
+    dfs_init(ScalarInitValContext, ListInitvalContext, exp, dfs_var_init, initVal)
 }
 
 void ASTVisitor::parse_var_init(Var* var, SysYParser::InitValContext *root){
-    if(auto scalar_root = dynamic_cast<SysYParser::ScalarInitValContext *>(root)){
-        ExpValue expValue = scalar_root->exp()->accept(this);
-        IRValue *conv = dynamic_cast<IRValue *>(expValue.value);
-        if(expValue.is_left_value){
-            conv = to_right_value(conv);
-        }
-        var->init_value.push_back(conv);
-        return;
-    }
-    dfs_var_init(dynamic_cast<SysYParser::ListInitvalContext *>(root), var->type.array_dims, var);
+    parse_init(ScalarInitValContext, ListInitvalContext, exp, dfs_var_init)
 }
 
 void ASTVisitor::gen_var_init_ir(Var *start_addr){
@@ -325,7 +335,7 @@ void ASTVisitor::gen_var_init_ir(Var *start_addr){
         cur_bb->push(new StoreInstr(start_addr->init_value[0], start_addr));
     else{
         Type type;
-        type.basic_type = Type::i32;
+        type.basic_type = start_addr->type.basic_type;
         type.star = 1;
         type.is_const = false;
         Var *start = cur_func->new_Var(type);
@@ -338,7 +348,6 @@ void ASTVisitor::gen_var_init_ir(Var *start_addr){
 
         Var *var;
         for(int i = 1; i < start_addr->init_value.size(); i++){
-//            if(start_addr->init_value[i]->isConstant() && dynamic_cast<IntConstant *>(start_addr->init_value[i])->value == 0) continue;
             var = cur_func->new_Var(type);
             cur_bb->push(new GetElementPtr(var, start, {new IntConstant(i)}));
             cur_bb->push(new StoreInstr(start_addr->init_value[i], var));
@@ -391,10 +400,8 @@ antlrcpp::Any ASTVisitor::visitInitVarDef(SysYParser::InitVarDefContext *ctx) {
         parse_var_init(var, ctx->initVal());
         ir.global_BB.push(new GloablDecl(var));
         global_var.register_var(name, var);
-
 //        var->init_value.clear();
     }
-
     return nullptr;
 }
 
@@ -451,7 +458,7 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
     //处理函数参数
     for(auto arg : args){
         Var *var = cur_func->new_Var(arg.second->type);
-        var->type.star++;
+        var->type.star++;//保存参数的值的变量，在函数中该变量代表该参数，参数没有const
         cur_bb->push(new Alloca(var));
         cur_bb->push(new StoreInstr(arg.second, var));
         cur_local_table->register_var(arg.first, var);
@@ -475,16 +482,6 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
     (cur_bb->instrs.size() == 0 || !dynamic_cast<ControlInstr *>(cur_bb->instrs.back()))){
         cur_bb->push(new Jump(return_bb));
     }
-
-//    //处理返回块
-//    if(return_type != Func::Void){
-//        Var *return_val = cur_func->new_Var(return_addr->type);
-//        return_val->type.star--;
-//        return_bb->push(new Load(return_val, return_addr));
-//        return_bb->push(new Return(return_val));
-//    } else{
-//        return_bb->push(new Return(nullptr));
-//    }
 
     //清除函数内容
     for (VariableTable *i : local_var) delete i;
@@ -551,6 +548,7 @@ antlrcpp::Any ASTVisitor::visitAssignment(SysYParser::AssignmentContext *ctx) {
     IRValue *lhs = lhs_exp.value, *rhs = rhs_exp.value;
 
     if(rhs_exp.is_left_value) rhs = to_right_value(rhs);
+    rhs = (this->*typeCast[lhs->getTypeLevel()])(rhs);
     cur_bb->push(new StoreInstr(rhs, lhs));
 
     return nullptr;
@@ -637,10 +635,11 @@ antlrcpp::Any ASTVisitor::visitWhileStmt(SysYParser::WhileStmtContext *ctx) {
     CondJumpList *cond = nullptr;
     if(any.is<ExpValue>()){
         BoolConstant *boolConstant = dynamic_cast<BoolConstant *>(any.as<ExpValue>().value);
-        prev_bb->instrs.pop_back();
-        prev_bb->instrs.insert(prev_bb->instrs.end(), cond_entry->instrs.begin(), cond_entry->instrs.end());
-        cond_entry->instrs.clear();
+//        prev_bb->instrs.pop_back();
+//        prev_bb->instrs.insert(prev_bb->instrs.end(), cond_entry->instrs.begin(), cond_entry->instrs.end());
+//        cond_entry->instrs.clear();
         cur_bb = prev_bb;
+        cur_bb->instrs.pop_back();
         if(!boolConstant->isTrue()){
             return nullptr;
         }
@@ -649,9 +648,11 @@ antlrcpp::Any ASTVisitor::visitWhileStmt(SysYParser::WhileStmtContext *ctx) {
     }
     //while程序体
     IR::BB *body_entry = cur_func->new_BB(), *out = cur_func->new_BB();
+    if(!cond)//常数需要在cur_bb前添加跳转指令
+        cur_bb->push(new IR::Jump(body_entry));
     cur_bb = body_entry;
     break_target.push_back(out);//break跳转到out块
-    continue_target.push_back(cond_entry);//continue跳转到cond_entry块
+    continue_target.push_back(cond ? cond_entry : body_entry);//continue跳转到cond_entry块/body_entry块
     ctx->stmt()->accept(this);
     break_target.pop_back();
     continue_target.pop_back();
@@ -683,14 +684,21 @@ antlrcpp::Any ASTVisitor::visitContinueStmt(SysYParser::ContinueStmtContext *ctx
 antlrcpp::Any ASTVisitor::visitReturnStmt(SysYParser::ReturnStmtContext *ctx) {
     if (ctx->exp()) {//return exp;
         ExpValue expValue = ctx->exp()->accept(this).as<ExpValue>();
+        IRValue *return_value = expValue.value;
 
-        if(expValue.is_left_value){
-            IRValue *irValue = to_right_value(expValue.value);
-            cur_bb->push(new StoreInstr(irValue, return_addr));
-        } else{
-            if(cur_bb != cur_func->entry || expValue.value->getValue() != "0")
-                cur_bb->push(new StoreInstr(expValue.value, return_addr));
-        }
+        if(expValue.is_left_value) return_value = to_right_value(return_value);
+        return_value = (this->*typeCast[cur_func->return_type])(return_value);
+
+        if(return_value->getValue() != "0" && return_value->getValue() !="0x3FF0000000000000")
+            cur_bb->push(new StoreInstr(return_value, return_addr));
+
+//        if(expValue.is_left_value){
+//            irValue = to_right_value(irValue);
+//            cur_bb->push(new StoreInstr(irValue, return_addr));
+//        } else{
+//            if(cur_bb != cur_func->entry || expValue.value->getValue() != "0")
+//                cur_bb->push(new StoreInstr(expValue.value, return_addr));
+//        }
     }
     cur_bb->push(new Jump(return_bb));
     return nullptr;
@@ -751,6 +759,7 @@ antlrcpp::Any ASTVisitor::visitLVal(SysYParser::LValContext *ctx) {
 
         //方式二：一次GetElementPtr指令求得地址
         Var *var = cur_func->new_Var(start_addr->type);
+        var->type.is_const = false;
         int minux_dims = ctx->exp().size() - (start_star - start_addr->type.star);
         var->type.array_dims.erase(var->type.array_dims.begin(), var->type.array_dims.begin() + minux_dims);
         vector<IRValue *> offset;
@@ -827,6 +836,7 @@ antlrcpp::Any ASTVisitor::visitUnary2(SysYParser::Unary2Context *ctx) {
             if(para_type.star == 0 && arg->type.star == 1){//形参与实参*不同
                 args[i] = to_right_value(arg);
             }
+            args[i] = (this->*typeCast[func->args_type[i].basic_type])(args[i]);
         }
     }
 
@@ -873,9 +883,13 @@ antlrcpp::Any ASTVisitor::visitUnary3(SysYParser::Unary3Context *ctx) {
             return ExpValue{lhs, false};
             break;
         case '-':
-            lhs = to_i32(dynamic_cast<Var *>(lhs));//转换为i32类型
+            if(lhs->isI1()) lhs = to_i32(dynamic_cast<Var *>(lhs));//i1转换为i32类型
             res = cur_func->new_Var(dynamic_cast<Var *>(lhs)->type);
-            cur_bb->push(new BinaryOperation(res, new IntConstant(0), lhs, BinaryOperator::SUB));
+            if(lhs->isI32()){
+                cur_bb->push(new BinaryOperation(res, new IntConstant(0), lhs, BinaryOperator::SUB));
+            } else{
+                cur_bb->push(new BinaryOperation(res, new FloatConstant(0), lhs, BinaryOperator::FSUB));
+            }
             return ExpValue{res, false};
             break;
         case '!':
@@ -921,6 +935,12 @@ antlrcpp::Any ASTVisitor::visitMul1(SysYParser::Mul1Context *ctx) {
 
 antlrcpp::Any ASTVisitor::visitMul2(SysYParser::Mul2Context *ctx) {
     char op = ctx->children[1]->getText()[0];//操作符
+    map<char, int> mulMap = {
+            { '*', 0 },
+            { '/', 1 },
+            { '%', 2 }
+    };
+    int mulValue = mulMap[op];
 
     ExpValue lhs_exp = ctx->mulExp()->accept(this).as<ExpValue>(), rhs_exp = ctx->unaryExp()->accept(this).as<ExpValue>();
     IRValue *lhs = lhs_exp.value, *rhs = rhs_exp.value;
@@ -928,7 +948,7 @@ antlrcpp::Any ASTVisitor::visitMul2(SysYParser::Mul2Context *ctx) {
     if(lhs_exp.is_left_value) lhs = to_right_value(lhs);
     if(rhs_exp.is_left_value) rhs = to_right_value(rhs);
 
-    if(lhs->isConstant() && rhs->isConstant()){//都为常量，直接进行运算返回
+    if(lhs->isConstant() && rhs->isConstant()){//都为常量，直接进行运算返回常量
         IRValue *res;
         switch (op) {
             case '*':{
@@ -948,20 +968,28 @@ antlrcpp::Any ASTVisitor::visitMul2(SysYParser::Mul2Context *ctx) {
         if(!dynamic_cast<BoolConstant *>(rhs)) delete rhs;
         return ExpValue{res, false};
     }
-
-    Var *res;
+    //至少有一个是变量，需要生成中间代码
+    toSameType(lhs, rhs);//转换为相同的类型
+    Var *res;//新生成的变量
     if(lhs->isVar()) res= cur_func->new_Var(dynamic_cast<Var *>(lhs)->type);
     else res= cur_func->new_Var(dynamic_cast<Var *>(rhs)->type);
 
-    switch (op) {
-        case '*':
+    if(res->isFloat()) mulValue += mulMap.size();
+    switch (mulValue) {
+        case 0:
             cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::MUL));
             break;
-        case '/':
+        case 1:
             cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::DIV));
             break;
-        case '%':
+        case 2:
             cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::MOD));
+            break;
+        case 3:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::FMUL));
+            break;
+        case 4:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::FDIV));
             break;
     }
 
@@ -974,6 +1002,11 @@ antlrcpp::Any ASTVisitor::visitAdd1(SysYParser::Add1Context *ctx) {
 
 antlrcpp::Any ASTVisitor::visitAdd2(SysYParser::Add2Context *ctx) {
     char op = ctx->children[1]->getText()[0];//操作符
+    map<char, int> addMap = {
+            { '+', 0 },
+            { '-', 1 },
+    };
+    int addValue = addMap[op];
 
     ExpValue lhs_exp = ctx->addExp()->accept(this).as<ExpValue>(), rhs_exp = ctx->mulExp()->accept(this).as<ExpValue>();
     IRValue *lhs = lhs_exp.value, *rhs = rhs_exp.value;
@@ -998,16 +1031,24 @@ antlrcpp::Any ASTVisitor::visitAdd2(SysYParser::Add2Context *ctx) {
         return ExpValue{res, false};
     }
 
+    toSameType(lhs, rhs);//转换为相同的类型
     Var *res;
     if(lhs->isVar()) res= cur_func->new_Var(dynamic_cast<Var *>(lhs)->type);
     else res= cur_func->new_Var(dynamic_cast<Var *>(rhs)->type);
 
-    switch (op) {
-        case '+':
+    if(res->isFloat()) addValue += addMap.size();
+    switch (addValue) {
+        case 0:
             cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::ADD));
             break;
-        case '-':
+        case 1:
             cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::SUB));
+            break;
+        case 2:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::FADD));
+            break;
+        case 3:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::FSUB));
             break;
     }
 
@@ -1026,7 +1067,7 @@ antlrcpp::Any ASTVisitor::visitRel2(SysYParser::Rel2Context *ctx) {
             {"<=", 2 },
             {">=", 3 }
     };
-    int eqValue = relMap[ops];
+    int relValue = relMap[ops];
 
     ExpValue lhs_exp = ctx->relExp()->accept(this).as<ExpValue>(), rhs_exp = ctx->addExp()->accept(this).as<ExpValue>();
     IRValue *lhs = lhs_exp.value, *rhs = rhs_exp.value;
@@ -1036,7 +1077,7 @@ antlrcpp::Any ASTVisitor::visitRel2(SysYParser::Rel2Context *ctx) {
 
     if(lhs->isConstant() && rhs->isConstant()){//都为常量，直接进行运算返回
         IRValue *res;
-        switch (eqValue) {
+        switch (relValue) {
             case 0:{
                 res = lt(dynamic_cast<Constant *>(lhs), dynamic_cast<Constant *>(rhs));
                 break;
@@ -1059,9 +1100,16 @@ antlrcpp::Any ASTVisitor::visitRel2(SysYParser::Rel2Context *ctx) {
         return ExpValue{res, false};
     }
 
+    toSameType(lhs, rhs);
+    if(lhs->isI1()){
+        lhs = to_i32(lhs);
+        rhs = to_i32(rhs);
+    }
     Var *res= cur_func->new_Var();
     res->type.basic_type = Type::i1;
-    switch (eqValue) {
+
+    if(lhs->isFloat()) relValue += relMap.size();
+    switch (relValue) {
         case 0:
             cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::LT));
             break;
@@ -1073,6 +1121,18 @@ antlrcpp::Any ASTVisitor::visitRel2(SysYParser::Rel2Context *ctx) {
             break;
         case 3:
             cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::GE));
+            break;
+        case 4:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::ULT));
+            break;
+        case 5:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::UGT));
+            break;
+        case 6:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::ULE));
+            break;
+        case 7:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::UGE));
             break;
     }
 
@@ -1088,8 +1148,8 @@ antlrcpp::Any ASTVisitor::visitEq1(SysYParser::Eq1Context *ctx) {
 antlrcpp::Any ASTVisitor::visitEq2(SysYParser::Eq2Context *ctx) {
     string ops = ctx->children[1]->getText();
     map<string, int> eqMap = {
-            { "==", 1 },
-            { "!=", 0 }
+            { "==", 0 },
+            { "!=", 1 }
     };
     int eqValue = eqMap[ops];
 
@@ -1103,11 +1163,11 @@ antlrcpp::Any ASTVisitor::visitEq2(SysYParser::Eq2Context *ctx) {
     if(lhs->isConstant() && rhs->isConstant()){//都为常量，直接进行运算返回
         IRValue *res;
         switch (eqValue) {
-            case 1:{
+            case 0:{
                 res = eq(dynamic_cast<Constant *>(lhs), dynamic_cast<Constant *>(rhs));
                 break;
             }
-            case 0:{
+            case 1:{
                 res = ne(dynamic_cast<Constant *>(lhs), dynamic_cast<Constant *>(rhs));
                 break;
             }
@@ -1117,22 +1177,26 @@ antlrcpp::Any ASTVisitor::visitEq2(SysYParser::Eq2Context *ctx) {
         return ExpValue{res, false};
     }
 
+    toSameType(lhs, rhs);
+    if(lhs->isI1()){
+        lhs = to_i32(lhs);
+        rhs = to_i32(rhs);
+    }
     Var *res= cur_func->new_Var();
     res->type.basic_type = Type::i1;
-    switch (eqValue) {//TODO:二元运算的类型
-        case 1:
-            if(lhs->isVar()){
-                Var *lhs_i1 = dynamic_cast<Var *>(lhs);
-                if(!lhs_i1->isI32()) lhs = to_i32(lhs_i1);
-            }
-            if(rhs->isVar()){
-                Var *rhs_i1 = dynamic_cast<Var *>(rhs);
-                if(!rhs_i1->isI32()) rhs = to_i32(rhs_i1);
-            }
+    if(lhs->isFloat()) eqValue += eqMap.size();
+    switch (eqValue) {
+        case 0:
             cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::EQ));
             break;
-        case 0:
+        case 1:
             cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::NE));
+            break;
+        case 2:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::UEQ));
+            break;
+        case 3:
+            cur_bb->push(new BinaryOperation(res, lhs, rhs, BinaryOperator::UNE));
             break;
     }
 

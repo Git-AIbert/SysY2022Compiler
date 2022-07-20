@@ -1,6 +1,24 @@
 #include <algorithm>
+#include <set>
 #include "reArrangeIR.h"
 using namespace IR;
+
+set<BB *> visited;
+void dfs_visit_bb(BB *bb, BB *pre){
+    bb->add_pred(pre);
+    if(visited.count(bb) == 0){//第一次访问
+        visited.insert(bb);
+        if(!bb->instrs.empty() && dynamic_cast<ControlInstr *>(bb->instrs.back())){
+            if(dynamic_cast<Jump *>(bb->instrs.back())){
+                dfs_visit_bb(dynamic_cast<Jump *>(bb->instrs.back())->target, bb);
+            }
+            if(dynamic_cast<Branch *>(bb->instrs.back())){
+                dfs_visit_bb(dynamic_cast<Branch *>(bb->instrs.back())->target1, bb);
+                dfs_visit_bb(dynamic_cast<Branch *>(bb->instrs.back())->target0, bb);
+            }
+        }
+    }
+}
 
 void reArrangeIR(CompileUnit &ir){
     for(auto& func : ir.funcs){
@@ -31,8 +49,10 @@ void reArrangeIR(CompileUnit &ir){
             }
         }
 
+        visited.clear();
+        dfs_visit_bb(entry_bb, nullptr);
         for(int i = 0; i < bbs.size(); i++){
-            if(bbs[i]->instrs.empty()){//删除空基本块
+            if(!visited.count(bbs[i])){//删除无用基本块
                 delete bbs[i];
                 bbs.erase(bbs.begin() + i);
                 i--;

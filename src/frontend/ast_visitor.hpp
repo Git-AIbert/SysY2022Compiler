@@ -28,6 +28,15 @@ class ASTVisitor : public SysYBaseVisitor {
 
     Type::BasicType decl_type;
 
+    map<Type::BasicType, int> typeLevel = {
+            { Type::i1, 0 },
+            { Type::i32, 1 },
+            { Type::Float, 2 }
+    };
+
+    typedef IRValue *(ASTVisitor::*fp)(IR::IRValue *);
+    fp typeCast[3] = {&ASTVisitor::to_i1, &ASTVisitor::to_i32, &ASTVisitor::to_float};
+
     int s2i(string str);
     void register_lib_function(string name, Func::ReturnType return_type, vector<Type> args_type);
     void register_lib_functions();
@@ -35,13 +44,14 @@ class ASTVisitor : public SysYBaseVisitor {
     vector<int> get_array_dims(vector<SysYParser::ConstExpContext *> dims);
     Var *resolve(const string &name);
     IRValue *to_right_value(IRValue *left_value);
-    Var *to_i1(Var *var);
-    Var *to_i32(Var *var);
+    IRValue *to_i1(IRValue *irValue);
+    IRValue *to_i32(IRValue *irValue);
+    IRValue *to_float(IRValue *irValue);
+    void toSameType(IRValue *&lhs, IRValue *&rhs);
     antlrcpp::Any to_CondJumpList(antlrcpp::Any value);
 
     void dfs_const_init(SysYParser::ListConstInitValContext *node, const vector<int> &shape, Var *var);
     void parse_const_init(Var* var, SysYParser::ConstInitValContext *root);
-    void gen_const_init_ir(Var *var);
 
     void dfs_var_init(SysYParser::ListInitvalContext *node, const vector<int> &shape, Var *var);
     void parse_var_init(Var* var, SysYParser::InitValContext *root);

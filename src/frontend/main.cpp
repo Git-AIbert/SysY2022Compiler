@@ -39,18 +39,16 @@ int main(int argc, const char * argv[]) {
     IR::CompileUnit ir;
     ASTVisitor visitor(ir);
     visitor.visitCompUnit(root);
-    std::cout << ir << std::endl;
-    cout << "=========================================================================\n";
-    cout << "变量重排后：\n";
-    cout << "=========================================================================\n\n";
+//    std::cout << ir << std::endl;
+//    cout << "=========================================================================\n";
     //重排变量名
     reArrangeIR(ir);
-    //输出到显示器
+    //输出
     std::cout << ir << std::endl;
     //输出到文件
-    ofstream outfile("/Users/ceshi/Desktop/array.ll");
-    outfile << ir << std::endl;
-    outfile.close();
+//    ofstream outfile("/Users/ceshi/Desktop/array.ll");
+//    outfile << ir << std::endl;
+//    outfile.close();
     
     return 0;
 }
