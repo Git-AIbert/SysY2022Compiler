@@ -278,13 +278,6 @@ namespace IR{
         void print(ostream &os) const override;
     };
 
-    struct FuncDeclInstr : Instr{
-        Func *func;
-
-        FuncDeclInstr(Func *func) : func(func){}
-        void print(ostream &os) const override;
-    };
-
     struct VarWriteInstr : Instr{
         IRValue *left_value;
 

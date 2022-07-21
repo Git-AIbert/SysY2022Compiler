@@ -809,12 +809,7 @@ antlrcpp::Any ASTVisitor::visitUnary2(SysYParser::Unary2Context *ctx) {
     if(func_name == "stoptime") func_name = "_sysy_stoptime";
 
     Func *func = functions.resolve(func_name);
-    if(LibFunc *libFunc = dynamic_cast<LibFunc *>(func)){
-        if(!libFunc->used){
-            ir.global_BB.push(new FuncDeclInstr(libFunc));
-            libFunc->used = true;
-        }
-    }
+    if(LibFunc *libFunc = dynamic_cast<LibFunc *>(func)) libFunc->used = true;
 
     if(func_name == "_sysy_starttime" || func_name == "_sysy_stoptime"){
         vector<IRValue *> args = {new IntConstant(ctx->start->getLine())};
@@ -827,7 +822,6 @@ antlrcpp::Any ASTVisitor::visitUnary2(SysYParser::Unary2Context *ctx) {
         args = ctx->funcRParams()->accept(this).as<vector<IRValue *>>();
     }
 
-    //TODO:参数类型
     assert(func->args_type.size() == args.size());
     for(int i = 0; i < args.size(); i++){
         if(args[i]->isVar()){
@@ -922,8 +916,6 @@ antlrcpp::Any ASTVisitor::visitFuncRParams(SysYParser::FuncRParamsContext *ctx) 
     for(auto i : ctx->funcRParam()){
         ExpValue expValue = i->accept(this);
         IRValue *irValue = expValue.value;
-        //TODO
-//        if(expValue.is_left_value) irValue = to_right_value(irValue);
         args.emplace_back(irValue);
     }
 

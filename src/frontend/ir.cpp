@@ -228,12 +228,12 @@ namespace IR{
     }
 
     void LibFunc::print(ostream &os) const {
-        os << getReturnType() << " " << name << "(";
+        os << "declare dso_local " << getReturnType() << " " << name << "(";
         for(int i = 0; i < args_type.size(); i++){
             if(i) os << ", ";
             os << args_type[i].getType();
         }
-        os << ")";
+        os << ") #1";
     }
 
     void NormalFunc::print(ostream &os) const {
@@ -262,9 +262,12 @@ namespace IR{
               "target triple = \"armv7-unknown-linux-gnueabihf\"\n\n";
         for (auto &instr : global_BB.instrs) os << *instr << "\n";
         os << "\n";
+        for (auto &lib_f : lib_funcs){
+            if(lib_f.second->used) os << *lib_f.second << "\n";
+        }
+        os << "\n";
         for (auto &f : funcs) os << *f.second << "\n";
         os << "attributes #0 = { noinline nounwind optnone \"frame-pointer\"=\"all\" \"min-legal-vector-width\"=\"0\" \"no-trapping-math\"=\"true\" \"stack-protector-buffer-size\"=\"8\" \"target-cpu\"=\"arm1176jzf-s\" \"target-features\"=\"+armv6kz,+dsp,+fp64,+strict-align,+vfp2,+vfp2sp,-aes,-d32,-fp-armv8,-fp-armv8d16,-fp-armv8d16sp,-fp-armv8sp,-fp16,-fp16fml,-fullfp16,-neon,-sha2,-thumb-mode,-vfp3,-vfp3d16,-vfp3d16sp,-vfp3sp,-vfp4,-vfp4d16,-vfp4d16sp,-vfp4sp\" }\n"
-//              "attributes #1 = { argmemonly nofree nounwind willreturn writeonly }\n"
               "attributes #1 = { \"frame-pointer\"=\"all\" \"no-trapping-math\"=\"true\" \"stack-protector-buffer-size\"=\"8\" \"target-cpu\"=\"arm1176jzf-s\" \"target-features\"=\"+armv6kz,+dsp,+fp64,+strict-align,+vfp2,+vfp2sp,-aes,-d32,-fp-armv8,-fp-armv8d16,-fp-armv8d16sp,-fp-armv8sp,-fp16,-fp16fml,-fullfp16,-neon,-sha2,-thumb-mode,-vfp3,-vfp3d16,-vfp3d16sp,-vfp3sp,-vfp4,-vfp4d16,-vfp4d16sp,-vfp4sp\" }";
     }
 }
@@ -317,10 +320,6 @@ namespace IR{
         } else{
             os << var->init_value[index++]->getValue();
         }
-    }
-
-    void FuncDeclInstr::print(ostream &os) const {
-        os << "declare dso_local " << *func << " #1";
     }
 
     void GloablDecl::print(ostream &os) const {
