@@ -1,4 +1,5 @@
 #include "frontend/ast_visitor.hpp"
+#include "frontend/ir.h"
 
 #include <variant>
 
@@ -35,7 +36,7 @@ for (auto child : node->initVal()) {                                            
     }                                                                                   \
 }                                                                                       \
 while (cnt < total_size) {                                                              \
-    var->init_value.emplace_back(var->isI32() ? (IRValue *)new IntConstant(0) : (IRValue *)new FloatConstant(0));\
+    var->init_value.emplace_back(var->isI32() ? (IRValue *)ConstPool.getIntConstant(0) : ConstPool.getFloatConstant(0));\
     ++cnt;                                                                              \
 }                                                                                       \
 
@@ -116,9 +117,9 @@ IRValue *ASTVisitor::to_right_value(IRValue *left_value){//如果是常量地址
     Var *var = dynamic_cast<Var *>(left_value);
     if(var->isConst()){
         if(var->isI32()){
-            return new IntConstant(dynamic_cast<IntConstant *>(var->init_value[0])->value);
+            return ConstPool.getIntConstant(dynamic_cast<IntConstant *>(var->init_value[0])->value);
         } else{
-            return new FloatConstant(dynamic_cast<FloatConstant *>(var->init_value[0])->value);
+            return ConstPool.getFloatConstant(dynamic_cast<FloatConstant *>(var->init_value[0])->value);
         }
     }
     Var *conv = cur_func->new_Var(var->type);
@@ -135,9 +136,9 @@ IRValue *ASTVisitor::to_i1(IRValue *irValue){
             Var *res= cur_func->new_Var();
             res->type.basic_type = Type::i1;
             if(var->isI32()){
-                cur_bb->push(new BinaryOperation(res, var, new IntConstant(0), BinaryOperator::NE));
+                cur_bb->push(new BinaryOperation(res, var, ConstPool.getIntConstant(0), BinaryOperator::NE));
             } else{
-                cur_bb->push(new BinaryOperation(res, var, new FloatConstant(0), BinaryOperator::UNE));
+                cur_bb->push(new BinaryOperation(res, var, ConstPool.getFloatConstant(0), BinaryOperator::UNE));
             }
             return res;
         }
@@ -146,10 +147,10 @@ IRValue *ASTVisitor::to_i1(IRValue *irValue){
         if(constant->isI1()) return constant;
         if(constant->isI32()){
             int value = dynamic_cast<IntConstant *>(constant)->value;
-            return value ? True : False;
+            return value ? ConstPool.getTrue() : ConstPool.getFalse();
         } else{
             float value = dynamic_cast<FloatConstant *>(constant)->value;
-            return value ? True : False;
+            return value ? ConstPool.getTrue() : ConstPool.getFalse();
         }
     }
 }
@@ -172,9 +173,9 @@ IRValue *ASTVisitor::to_i32(IRValue *irValue){
         Constant *constant = dynamic_cast<Constant *>(irValue);
         if(constant->isI32()) return constant;
         if(constant->isI1()){
-            return new IntConstant(dynamic_cast<BoolConstant *>(constant)->value);
+            return ConstPool.getIntConstant(dynamic_cast<BoolConstant *>(constant)->value);
         } else{
-            return new IntConstant(dynamic_cast<FloatConstant *>(constant)->value);
+            return ConstPool.getIntConstant(dynamic_cast<FloatConstant *>(constant)->value);
         }
     }
 }
@@ -198,9 +199,9 @@ IRValue *ASTVisitor::to_float(IRValue *irValue){
         Constant *constant = dynamic_cast<Constant *>(irValue);
         if(constant->isFloat()) return constant;
         if(constant->isI1()){
-            return new FloatConstant(dynamic_cast<BoolConstant *>(constant)->value);
+            return ConstPool.getFloatConstant(dynamic_cast<BoolConstant *>(constant)->value);
         } else{
-            return new FloatConstant(dynamic_cast<IntConstant *>(constant)->value);
+            return ConstPool.getFloatConstant(dynamic_cast<IntConstant *>(constant)->value);
         }
     }
 
@@ -222,7 +223,7 @@ antlrcpp::Any ASTVisitor::to_CondJumpList(antlrcpp::Any value){
     if(irValue->isVar()) irValue = to_i1(dynamic_cast<Var *>(irValue));//变量转换为i1类型
     if(irValue->isConstant()){//直接返回布尔常数
         Constant *constant = dynamic_cast<Constant *>(irValue);
-        return ExpValue{ constant->isTrue() ? True : False, false};
+        return ExpValue{ constant->isTrue() ? ConstPool.getTrue() : ConstPool.getFalse(), false};
     }
     //i1类型变量
     IR::Branch *inst = new Branch(irValue, nullptr, nullptr);
@@ -341,7 +342,7 @@ void ASTVisitor::gen_var_init_ir(Var *start_addr){
         Var *start = cur_func->new_Var(type);
         vector<IRValue *> offset;
         for(int i = 0; i <= start_addr->type.array_dims.size(); i++){
-            offset.push_back(new IntConstant(0));
+            offset.push_back(ConstPool.getIntConstant(0));
         }
         cur_bb->push(new GetElementPtr(start, start_addr, offset));
         cur_bb->push(new StoreInstr(start_addr->init_value[0], start));
@@ -349,7 +350,7 @@ void ASTVisitor::gen_var_init_ir(Var *start_addr){
         Var *var;
         for(int i = 1; i < start_addr->init_value.size(); i++){
             var = cur_func->new_Var(type);
-            cur_bb->push(new GetElementPtr(var, start, {new IntConstant(i)}));
+            cur_bb->push(new GetElementPtr(var, start, {ConstPool.getIntConstant(i)}));
             cur_bb->push(new StoreInstr(start_addr->init_value[i], var));
         }
     }
@@ -447,11 +448,11 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
         cur_bb->push(new Alloca(return_addr));
         if(return_type == Func::Int){
             return_addr->type.basic_type = Type::i32;
-            cur_bb->push(new StoreInstr(new IntConstant(0), return_addr));
+            cur_bb->push(new StoreInstr(ConstPool.getIntConstant(0), return_addr));
         }
         else if(return_type == Func::Float){
             return_addr->type.basic_type = Type::Float;
-            cur_bb->push(new StoreInstr(new FloatConstant(0), return_addr));
+            cur_bb->push(new StoreInstr(ConstPool.getFloatConstant(0), return_addr));
         }
     }
 
@@ -466,6 +467,14 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
 
     //在函数内创建返回基本块
     return_bb = cur_func->new_BB();
+
+    //处理语句块
+    ctx->block()->accept(this);
+
+    if(return_type == Func::Void && (cur_bb->instrs.size() == 0 || !dynamic_cast<ControlInstr *>(cur_bb->instrs.back()))){
+        cur_bb->push(new Jump(return_bb));
+    }
+
     if(return_type != Func::Void){
         Var *return_val = cur_func->new_Var(return_addr->type);
         return_val->type.star--;
@@ -473,14 +482,6 @@ antlrcpp::Any ASTVisitor::visitFuncDef(SysYParser::FuncDefContext *ctx) {
         return_bb->push(new Return(return_val));
     } else{
         return_bb->push(new Return(nullptr));
-    }
-
-    //处理语句块
-    ctx->block()->accept(this);
-
-    if(return_type == Func::Void &&
-    (cur_bb->instrs.size() == 0 || !dynamic_cast<ControlInstr *>(cur_bb->instrs.back()))){
-        cur_bb->push(new Jump(return_bb));
     }
 
     //清除函数内容
@@ -635,11 +636,9 @@ antlrcpp::Any ASTVisitor::visitWhileStmt(SysYParser::WhileStmtContext *ctx) {
     CondJumpList *cond = nullptr;
     if(any.is<ExpValue>()){
         BoolConstant *boolConstant = dynamic_cast<BoolConstant *>(any.as<ExpValue>().value);
-//        prev_bb->instrs.pop_back();
-//        prev_bb->instrs.insert(prev_bb->instrs.end(), cond_entry->instrs.begin(), cond_entry->instrs.end());
-//        cond_entry->instrs.clear();
         cur_bb = prev_bb;
-        cur_bb->instrs.pop_back();
+        delete cur_bb->instrs.back();
+        cur_bb->pop();
         if(!boolConstant->isTrue()){
             return nullptr;
         }
@@ -692,13 +691,6 @@ antlrcpp::Any ASTVisitor::visitReturnStmt(SysYParser::ReturnStmtContext *ctx) {
         if(return_value->getValue() != "0" && return_value->getValue() !="0x3FF0000000000000")
             cur_bb->push(new StoreInstr(return_value, return_addr));
 
-//        if(expValue.is_left_value){
-//            irValue = to_right_value(irValue);
-//            cur_bb->push(new StoreInstr(irValue, return_addr));
-//        } else{
-//            if(cur_bb != cur_func->entry || expValue.value->getValue() != "0")
-//                cur_bb->push(new StoreInstr(expValue.value, return_addr));
-//        }
     }
     cur_bb->push(new Jump(return_bb));
     return nullptr;
@@ -764,7 +756,7 @@ antlrcpp::Any ASTVisitor::visitLVal(SysYParser::LValContext *ctx) {
         var->type.array_dims.erase(var->type.array_dims.begin(), var->type.array_dims.begin() + minux_dims);
         vector<IRValue *> offset;
         if(start_star == start_addr->type.star)
-            offset.push_back(new IntConstant(0));
+            offset.push_back(ConstPool.getIntConstant(0));
         for(int i = 0; i < ctx->exp().size(); i++){
             ExpValue expValue = ctx->exp()[i]->accept(this);
             IRValue *irValue = expValue.value;
@@ -794,9 +786,9 @@ antlrcpp::Any ASTVisitor::visitPrimaryExp3(SysYParser::PrimaryExp3Context *ctx) 
 
 antlrcpp::Any ASTVisitor::visitNumber(SysYParser::NumberContext *ctx) {
     if(ctx->IntConst())
-        return ExpValue{new IntConstant(s2i(ctx->getText())), false};
+        return ExpValue{ConstPool.getIntConstant(s2i(ctx->getText())), false};
     else
-        return ExpValue{new FloatConstant(stof(ctx->getText())), false};
+        return ExpValue{ConstPool.getFloatConstant(stof(ctx->getText())), false};
 }
 
 antlrcpp::Any ASTVisitor::visitUnary1(SysYParser::Unary1Context *ctx) {
@@ -812,7 +804,7 @@ antlrcpp::Any ASTVisitor::visitUnary2(SysYParser::Unary2Context *ctx) {
     if(LibFunc *libFunc = dynamic_cast<LibFunc *>(func)) libFunc->used = true;
 
     if(func_name == "_sysy_starttime" || func_name == "_sysy_stoptime"){
-        vector<IRValue *> args = {new IntConstant(ctx->start->getLine())};
+        vector<IRValue *> args = {ConstPool.getIntConstant(ctx->start->getLine())};
         cur_bb->push(new Call(nullptr, func, args));
         return nullptr;
     }
@@ -832,7 +824,7 @@ antlrcpp::Any ASTVisitor::visitUnary2(SysYParser::Unary2Context *ctx) {
                 var->type.array_dims = para_type.array_dims;//转换为形参的维度
                 vector<IRValue *> offset;
                 for(int j = 0; j < arg->type.array_dims.size() - para_type.array_dims.size() + 1; j++)
-                    offset.push_back(new IntConstant(0));
+                    offset.push_back(ConstPool.getIntConstant(0));
                 cur_bb->push(new GetElementPtr(var, arg, offset));
                 args[i] = var;
             }
@@ -889,7 +881,7 @@ antlrcpp::Any ASTVisitor::visitUnary3(SysYParser::Unary3Context *ctx) {
             if(lhs->isI1()) lhs = to_i32(dynamic_cast<Var *>(lhs));//i1转换为i32类型
             res = cur_func->new_Var(dynamic_cast<Var *>(lhs)->type);
             if(lhs->isI32()){
-                cur_bb->push(new BinaryOperation(res, new IntConstant(0), lhs, BinaryOperator::SUB));
+                cur_bb->push(new BinaryOperation(res, ConstPool.getIntConstant(0), lhs, BinaryOperator::SUB));
             } else{
                 cur_bb->push(new UnaryOperation(res, lhs, UnaryOperator::FNEG));
             }
@@ -899,7 +891,7 @@ antlrcpp::Any ASTVisitor::visitUnary3(SysYParser::Unary3Context *ctx) {
             lhs = to_i1(dynamic_cast<Var *>(lhs));//转换为i1类型
             res = cur_func->new_Var();
             res->type.basic_type = Type::i1;
-            cur_bb->push(new BinaryOperation(res, lhs, True, BinaryOperator::XOR));
+            cur_bb->push(new BinaryOperation(res, lhs, ConstPool.getTrue(), BinaryOperator::XOR));
             return ExpValue{res, false};
             break;
     }
@@ -936,7 +928,7 @@ antlrcpp::Any ASTVisitor::visitMul1(SysYParser::Mul1Context *ctx) {
 
 antlrcpp::Any ASTVisitor::visitMul2(SysYParser::Mul2Context *ctx) {
     char op = ctx->children[1]->getText()[0];//操作符
-    map<char, int> mulMap = {
+    unordered_map<char, int> mulMap = {
             { '*', 0 },
             { '/', 1 },
             { '%', 2 }
@@ -965,8 +957,8 @@ antlrcpp::Any ASTVisitor::visitMul2(SysYParser::Mul2Context *ctx) {
                 break;
             }
         }
-        if(!dynamic_cast<BoolConstant *>(lhs)) delete lhs;
-        if(!dynamic_cast<BoolConstant *>(rhs)) delete rhs;
+        if(!dynamic_cast<Constant *>(lhs)) delete lhs;
+        if(!dynamic_cast<Constant *>(rhs)) delete rhs;
         return ExpValue{res, false};
     }
     //至少有一个是变量，需要生成中间代码
@@ -1003,7 +995,7 @@ antlrcpp::Any ASTVisitor::visitAdd1(SysYParser::Add1Context *ctx) {
 
 antlrcpp::Any ASTVisitor::visitAdd2(SysYParser::Add2Context *ctx) {
     char op = ctx->children[1]->getText()[0];//操作符
-    map<char, int> addMap = {
+    unordered_map<char, int> addMap = {
             { '+', 0 },
             { '-', 1 },
     };
@@ -1027,8 +1019,8 @@ antlrcpp::Any ASTVisitor::visitAdd2(SysYParser::Add2Context *ctx) {
                 break;
             }
         }
-        if(!dynamic_cast<BoolConstant *>(lhs)) delete lhs;
-        if(!dynamic_cast<BoolConstant *>(rhs)) delete rhs;
+        if(!dynamic_cast<Constant *>(lhs)) delete lhs;
+        if(!dynamic_cast<Constant *>(rhs)) delete rhs;
         return ExpValue{res, false};
     }
 
@@ -1062,7 +1054,7 @@ antlrcpp::Any ASTVisitor::visitRel1(SysYParser::Rel1Context *ctx) {
 
 antlrcpp::Any ASTVisitor::visitRel2(SysYParser::Rel2Context *ctx) {
     string ops = ctx->children[1]->getText();
-    map<string, int> relMap = {
+    unordered_map<string, int> relMap = {
             { "<", 0 },
             { ">", 1 },
             {"<=", 2 },
@@ -1096,8 +1088,8 @@ antlrcpp::Any ASTVisitor::visitRel2(SysYParser::Rel2Context *ctx) {
                 break;
             }
         }
-        if(!dynamic_cast<BoolConstant *>(lhs)) delete lhs;
-        if(!dynamic_cast<BoolConstant *>(rhs)) delete rhs;
+        if(!dynamic_cast<Constant *>(lhs)) delete lhs;
+        if(!dynamic_cast<Constant *>(rhs)) delete rhs;
         return ExpValue{res, false};
     }
 
@@ -1148,7 +1140,7 @@ antlrcpp::Any ASTVisitor::visitEq1(SysYParser::Eq1Context *ctx) {
 
 antlrcpp::Any ASTVisitor::visitEq2(SysYParser::Eq2Context *ctx) {
     string ops = ctx->children[1]->getText();
-    map<string, int> eqMap = {
+    unordered_map<string, int> eqMap = {
             { "==", 0 },
             { "!=", 1 }
     };
@@ -1173,8 +1165,8 @@ antlrcpp::Any ASTVisitor::visitEq2(SysYParser::Eq2Context *ctx) {
                 break;
             }
         }
-        if(!dynamic_cast<BoolConstant *>(lhs)) delete lhs;
-        if(!dynamic_cast<BoolConstant *>(rhs)) delete rhs;
+        if(!dynamic_cast<Constant *>(lhs)) delete lhs;
+        if(!dynamic_cast<Constant *>(rhs)) delete rhs;
         return ExpValue{res, false};
     }
 
@@ -1215,7 +1207,7 @@ antlrcpp::Any ASTVisitor::visitLAnd2(SysYParser::LAnd2Context *ctx) {
         if(lhs->isTrue()){
             return to_CondJumpList(ctx->eqExp()->accept(this));
         } else{
-            return ExpValue{False, false};
+            return ExpValue{ConstPool.getFalse(), false};
         }
     }
     assert(lhs_any.is<CondJumpList *>());
@@ -1229,7 +1221,7 @@ antlrcpp::Any ASTVisitor::visitLAnd2(SysYParser::LAnd2Context *ctx) {
         if(rhs->isTrue()){
             return lhs;
         } else{
-            IR::Branch *inst = new Branch(False, nullptr, nullptr);
+            IR::Branch *inst = new Branch(ConstPool.getFalse(), nullptr, nullptr);
             cur_bb->push(inst);
             cur_bb = nullptr;
             CondJumpList *rhs_jump_list = new CondJumpList();
@@ -1257,7 +1249,7 @@ antlrcpp::Any ASTVisitor::visitLOr2(SysYParser::LOr2Context *ctx) {
     if(lhs_any.is<ExpValue>()){
         BoolConstant *lhs = dynamic_cast<BoolConstant *>(lhs_any.as<ExpValue>().value);
         if(lhs->isTrue()){
-            return ExpValue{True, false};
+            return ExpValue{ConstPool.getTrue(), false};
         } else{
             return to_CondJumpList(ctx->lAndExp()->accept(this));
         }
@@ -1271,7 +1263,7 @@ antlrcpp::Any ASTVisitor::visitLOr2(SysYParser::LOr2Context *ctx) {
     if(rhs_any.is<ExpValue>()){
         BoolConstant *rhs = dynamic_cast<BoolConstant *>(rhs_any.as<ExpValue>().value);
         if(rhs->isTrue()){
-            IR::Branch *inst = new Branch(True, nullptr, nullptr);
+            IR::Branch *inst = new Branch(ConstPool.getTrue(), nullptr, nullptr);
             cur_bb->push(inst);
             cur_bb = nullptr;
             CondJumpList *rhs_jump_list = new CondJumpList();

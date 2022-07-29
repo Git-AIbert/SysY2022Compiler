@@ -5,10 +5,11 @@
 #include "frontend/SysYLexer.h"
 #include "frontend/SysYParser.h"
 #include "frontend/ast_visitor.hpp"
-#include "reArrangeIR.h"
+#include "optimizer/PassManager.h"
 
 using namespace antlr4;
 using namespace std;
+using namespace IR;
 
 int main(int argc, const char * argv[]) {
     ifstream *source = nullptr;
@@ -36,19 +37,17 @@ int main(int argc, const char * argv[]) {
     SysYParser parser(&tokens);
     SysYParser::CompUnitContext *root = parser.compUnit();
     //生成中间代码
-    IR::CompileUnit ir;
+    CompileUnit ir;
     ASTVisitor visitor(ir);
     visitor.visitCompUnit(root);
-//    std::cout << ir << std::endl;
-//    cout << "=========================================================================\n";
-    //重排变量名
-    reArrangeIR(ir);
-    //输出
-    std::cout << ir << std::endl;
+    //中间代码优化
+    PassManager passManager(ir);
+    passManager.runIRPasses();
+
     //输出到文件
-//    ofstream outfile("/Users/ceshi/Desktop/array.ll");
-//    outfile << ir << std::endl;
-//    outfile.close();
+    ofstream outfile("/Users/ceshi/Desktop/array.ll");
+    outfile << ir << std::endl;
+    outfile.close();
     
     return 0;
 }

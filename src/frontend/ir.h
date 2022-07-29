@@ -1,8 +1,14 @@
 #pragma once
+
 #include <iostream>
+#include <string>
 #include <vector>
 #include <list>
-#include <map>
+#include <unordered_map>
+#include <unordered_set>
+#include <set>
+
+#include "common/common.h"
 
 using namespace std;
 
@@ -81,7 +87,9 @@ namespace IR{
         bool isI32() const override{ return basic_type == Type::i32; }
         bool isFloat() const override{ return basic_type == Type::Float; }
         bool isI1() const override{ return basic_type == Type::i1; }
-        virtual bool isTrue() = 0;
+        virtual bool isTrue() const = 0;
+        virtual bool is1() const = 0;
+        virtual bool is0() const = 0;
     };
 
     Constant *add(Constant *lhs, Constant *rhs);
@@ -96,51 +104,81 @@ namespace IR{
     Constant *le(Constant *lhs, Constant *rhs);
     Constant *ge(Constant *lhs, Constant *rhs);
 
-    Constant *operator+(Constant &lhs, Constant &rhs);
+    struct ConstantPool;
 
     struct IntConstant : Constant{
         int value;
 
-        IntConstant(int value) : value(value), Constant(Type::i32){}
         string getValue() const override{ return to_string(value); }
         void print(ostream &os) const override;
         Constant *operator-() override;
         Constant *operator!() override;
-        bool isTrue() override;
+        bool isTrue() const override;
+        bool is1() const override;
+        bool is0() const override;
+
+        friend ConstantPool;
+    private:
+        IntConstant(int value) : value(value), Constant(Type::i32){}
     };
 
     struct FloatConstant : Constant{
         float value;
 
-        FloatConstant(float value) : value(value), Constant(Type::Float){}
         string getValue() const override;
         void print(ostream &os) const override;
         Constant *operator-() override;
         Constant *operator!() override;
-        bool isTrue() override;
+        bool isTrue() const override;
+        bool is1() const override;
+        bool is0() const override;
+
+        friend ConstantPool;
+    private:
+        FloatConstant(float value) : value(value), Constant(Type::Float){}
     };
 
     struct BoolConstant : Constant{
         const int value;
 
-        BoolConstant(int value) : value(value), Constant(Type::i1){}
         string getValue() const override{ return (value ? "true" : "false"); }
         void print(ostream &os) const override;
         Constant *operator-() override;
         Constant *operator!() override;
-        bool isTrue() override;
+        bool isTrue() const override;
+        bool is1() const override;
+        bool is0() const override;
+
+        friend ConstantPool;
+    private:
+        BoolConstant(int value) : value(value), Constant(Type::i1){}
     };
 
-    static BoolConstant *True = new BoolConstant(1);
-    static BoolConstant *False = new BoolConstant(0);
+    struct ConstantPool{
+        unordered_map<int, IntConstant *> intPool;
+        unordered_map<float, FloatConstant *> floatPool;
+        BoolConstant *True = new BoolConstant(1);
+        BoolConstant *False = new BoolConstant(0);
+
+        IntConstant *getIntConstant(int num);
+        FloatConstant *getFloatConstant(float num);
+        BoolConstant *getTrue();
+        BoolConstant *getFalse();
+    };
+
+    extern ConstantPool ConstPool;
+
+    struct Instr;
 
     struct Var : IRValue{
         string name;//虚拟寄存器名
         Type type;
+        QList<Instr *> users;
         vector<IRValue *> init_value;
 
         Var(string name) : name(name), IRValue(true){}
         Var(string name, const Type &type) : name(name), type(type), IRValue(true){}
+        Var(string name, const Type::BasicType &basicType) : name(name), type(basicType), IRValue(true){}
         virtual string getType(int minus_star = 0) const override{ return type.getType(minus_star); }
         virtual string getValue() const override{ return name; }
         int count_elements() const;
@@ -152,20 +190,58 @@ namespace IR{
         bool isPtr() const{ return type.star; }
         bool hasInit() const{ return !init_value.empty(); }
         void print(ostream &os) const override;
+        void add_user(Instr *instr){ users.push_back(instr); }
+        list<Instr *>::const_iterator delete_user(Instr *instr){ return users.remove(instr); }
+        void replaceAllUsesWith(IRValue *irValue);
     };
 
-    struct Instr : Printable{};
+    struct BB;
+
+    struct Instr : Printable{
+        BB *parent;//指令所在的基本块
+
+        virtual void replaceV1WithV2(IRValue *v1, IRValue *v2) = 0;
+        void switchUsed(IRValue *v1, IRValue *v2);
+        void setParent(BB *pa){ parent = pa; }
+        BB *getParent(){ return parent; }
+        std::__list_const_iterator<Instr *, void *> eraseFromParent();
+    };
 
     struct BB : Printable{
         string name;
-        list<Instr *> instrs;
-        vector<BB *> preds;
+        QList<Instr *> instrs;
+        unordered_set<BB *> preds;
 
-        ~BB(){ for(auto instr : instrs) delete instr; }
+        ~BB(){
+            for(list<Instr *>::const_iterator it = instrs.begin(); it != instrs.end(); ++it)
+                delete *it;
+        }
         BB() : name(){}
         BB(string name) : name(name){}
-        void push(Instr *x) { instrs.push_back(x); }
-        void add_pred(BB *bb) { preds.push_back(bb); }
+        void push(Instr *instr) {//添加指令
+            instrs.push_back(instr);
+            instr->setParent(this);
+        }
+        void push_f(Instr *instr){
+            instrs.push_front(instr);
+            instr->setParent(this);
+        }
+        list<Instr *>::const_iterator insert(list<Instr *>::const_iterator pos,Instr * instr){//插入指令
+            instr->setParent(this);
+            return instrs.insert(pos, instr);
+        }
+        void pop(){//删除末尾指令
+            instrs.pop_back();
+        }
+        list<Instr *>::const_iterator remove(Instr * instr){//按指令删除
+            return instrs.remove(instr);
+        }
+        list<Instr *>::const_iterator erase(list<Instr *>::const_iterator instr){//按迭代器删除
+            return instrs.erase(instr);
+        }
+        void add_pred(BB *bb) { preds.insert(bb); }
+        vector<BB *> getSuccessor();
+        void merge_to(BB *pred);
         void print(ostream &os) const override;
     };
 
@@ -199,6 +275,9 @@ namespace IR{
         vector<IRValue *> args;
 
         NormalFunc(string name) : Func(name), max_id(0){}
+        BB *getEntryBlock(){
+            return entry;
+        }
         BB *new_BB() {
             BB *bb = new BB('%' + to_string(max_id++));
             bbs.emplace_back(bb);
@@ -210,6 +289,10 @@ namespace IR{
         }
         Var *new_Var(const Type &type){
             Var *var = new Var('%' + to_string(max_id++), type);
+            return var;
+        }
+        Var *new_Var(const Type::BasicType &basicType){
+            Var *var = new Var('%' + to_string(max_id++), basicType);
             return var;
         }
         Var *new_Arg(){
@@ -227,17 +310,17 @@ namespace IR{
 
     struct CompileUnit : Printable{
         BB global_BB;
-        map<string, LibFunc *> lib_funcs;
-        map<string, NormalFunc *> funcs;
+        vector<LibFunc *> lib_funcs;//修改为vector
+        vector<NormalFunc *> funcs;
 
         LibFunc *new_LibFunc(string name, Func::ReturnType return_type, vector<Type> args_type){
             LibFunc *libFunc = new LibFunc("@" + name, return_type, args_type);
-            lib_funcs[name] = libFunc;
+            lib_funcs.push_back(libFunc);
             return libFunc;
         }
         NormalFunc *new_NormalFunc(string name) {
             NormalFunc *f = new NormalFunc("@" + name);
-            funcs[name] = f;
+            funcs.push_back(f);
             return f;
         }
         void print(ostream &os) const override;
@@ -249,7 +332,8 @@ namespace IR{
     struct StoreInstr : Instr{
         IRValue *value;
         IRValue *address;
-        StoreInstr(IRValue *value, IRValue *address) : value(value), address(address){}
+        StoreInstr(IRValue *value, IRValue *address);
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void print(ostream &os) const override;
     };
 
@@ -260,6 +344,7 @@ namespace IR{
         BB *target;
 
         Jump(BB *target) : target(target){}
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
         void print(ostream &os) const override;
     };
 
@@ -267,14 +352,16 @@ namespace IR{
         IRValue *cond;
         BB *target1, *target0;
 
-        Branch(IRValue *cond, BB *target1, BB *target0) : cond(cond), target1(target1), target0(target0){}
+        Branch(IRValue *cond, BB *target1, BB *target0);
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void print(ostream &os) const override;
     };
 
     struct Return : ControlInstr{
         IRValue *value;
 
-        Return(IRValue *value) : value(value){}
+        Return(IRValue *value);
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void print(ostream &os) const override;
     };
 
@@ -282,21 +369,29 @@ namespace IR{
         IRValue *left_value;
 
         VarWriteInstr(IRValue *left_value) : left_value(left_value){}
+        ~VarWriteInstr(){ if(left_value) delete left_value; }
+        virtual bool same(Instr *instr) const = 0;
     };
 
     struct GloablDecl : VarWriteInstr{
         GloablDecl(IRValue *left_value) : VarWriteInstr(left_value){}
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
+        bool same(Instr *instr) const override;
         void print(ostream &os) const override;
     };
 
     struct Alloca : VarWriteInstr{
         Alloca(IRValue *left_value) : VarWriteInstr(left_value){}
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
+        bool same(Instr *instr) const override;
         void print(ostream &os) const override;
     };
 
     struct Load : VarWriteInstr{
         IRValue *right_value;
-        Load(IRValue *left_value, IRValue *right_value) : VarWriteInstr(left_value), right_value(right_value){}
+        Load(IRValue *left_value, IRValue *right_value);
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        bool same(Instr *instr) const override;
         void print(ostream &os) const override;
     };
 
@@ -320,8 +415,10 @@ namespace IR{
         IRValue *right_value;
         UnaryOperator op;
 
-        UnaryOperation(IRValue *left_value, IRValue *right_value, UnaryOperator op):
-                VarWriteInstr(left_value), right_value(right_value), op(op){}
+        UnaryOperation(IRValue *left_value, IRValue *right_value, UnaryOperator op);
+        IRValue * constantFold();
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        bool same(Instr *instr) const override;
         void print(ostream &os) const override;
     };
 
@@ -367,8 +464,10 @@ namespace IR{
         IRValue *lhs, *rhs;
         BinaryOperator op;
 
-        BinaryOperation(IRValue *left_value, IRValue *lhs,  IRValue *rhs, BinaryOperator op):
-                VarWriteInstr(left_value), lhs(lhs), rhs(rhs), op(op){}
+        BinaryOperation(IRValue *left_value, IRValue *lhs,  IRValue *rhs, BinaryOperator op);
+        IRValue * constantFold();
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        bool same(Instr *instr) const override;
         void print(ostream &os) const override;
     };
 
@@ -376,8 +475,9 @@ namespace IR{
         IRValue *start_addr;
         vector<IRValue *> offset;
 
-        GetElementPtr(IRValue *left_value, IRValue *start_addr, vector<IRValue *> offset):
-                VarWriteInstr(left_value), start_addr(start_addr), offset(offset){}
+        GetElementPtr(IRValue *left_value, IRValue *start_addr, vector<IRValue *> offset);
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        bool same(Instr *instr) const override;
         void print(ostream &os) const override;
     };
 
@@ -385,15 +485,24 @@ namespace IR{
         Func *func;
         vector<IRValue *> args;
 
-        Call(IRValue *left_value, Func *func, vector<IRValue *> args) : VarWriteInstr(left_value), func(func), args(args){}
+        Call(IRValue *left_value, Func *func, vector<IRValue *> args);
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        bool same(Instr *instr) const override;
         void print(ostream &os) const override;
     };
 
     struct Phi : VarWriteInstr{
-        vector<pair<IRValue *, BB *>> uses;
+//        vector<pair<IRValue *, BB *>> uses;
+        unordered_map<BB *, IRValue *> incomings;
 
         Phi(IRValue *left_value) : VarWriteInstr(left_value){}
-        void add_use(IRValue *irValue, BB *bb){ uses.emplace_back(irValue, bb); }
+        void add_incomingValue(BB *bb, IRValue *irValue){
+            //uses.emplace_back(irValue, bb);
+            incomings[bb] = irValue;
+            if(auto var = dynamic_cast<Var *>(irValue)) var->add_user(this);
+        }
+        void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        bool same(Instr *instr) const override;
         void print(ostream &os) const override;
     };
 }

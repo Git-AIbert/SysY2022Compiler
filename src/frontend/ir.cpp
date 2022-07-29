@@ -7,28 +7,26 @@ if(auto obj_T = dynamic_cast<T *>(obj)){    \
 
 #define const_binary_operation(op)                                          \
 if(lhs->isI32()){                                                           \
+    int lhs_int = dynamic_cast<IntConstant *>(lhs)->value;                  \
     if(rhs->isI32()){                                                       \
-        int lhs_int = dynamic_cast<IntConstant *>(lhs)->value,              \
-            rhs_int = dynamic_cast<IntConstant *>(rhs)->value;              \
-        return new IntConstant(lhs_int op rhs_int);                         \
+        int rhs_int = dynamic_cast<IntConstant *>(rhs)->value;              \
+        return ConstPool.getIntConstant(lhs_int op rhs_int);                \
     }                                                                       \
     if(rhs->isFloat()){                                                     \
-        int lhs_int = dynamic_cast<IntConstant *>(lhs)->value;              \
         float rhs_float = dynamic_cast<FloatConstant *>(rhs)->value;        \
-        return new FloatConstant(lhs_int op rhs_float);                     \
+        return ConstPool.getFloatConstant(lhs_int op rhs_float);            \
     }                                                                       \
     return nullptr;                                                         \
 }                                                                           \
 if(lhs->isFloat()){                                                         \
+    float lhs_float = dynamic_cast<FloatConstant *>(lhs)->value;            \
     if(rhs->isI32()){                                                       \
-        float lhs_float = dynamic_cast<FloatConstant *>(lhs)->value;        \
         int rhs_int = dynamic_cast<IntConstant *>(rhs)->value;              \
-        return new FloatConstant(lhs_float op rhs_int);                     \
+        return ConstPool.getFloatConstant(lhs_float op rhs_int);            \
     }                                                                       \
     if(rhs->isFloat()){                                                     \
-        float lhs_float = dynamic_cast<FloatConstant *>(lhs)->value,        \
-            rhs_float = dynamic_cast<FloatConstant *>(rhs)->value;          \
-        return new FloatConstant(lhs_float op rhs_float);                   \
+        float rhs_float = dynamic_cast<FloatConstant *>(rhs)->value;        \
+        return ConstPool.getFloatConstant(lhs_float op rhs_float);          \
     }                                                                       \
     return nullptr;                                                         \
 }                                                                           \
@@ -37,15 +35,15 @@ return nullptr;                                                             \
 #define rhs_relation(op)                                                    \
 if(rhs->isI32()){                                                           \
     int rhs_value = dynamic_cast<IntConstant *>(rhs)->value;                \
-    return lhs_value op rhs_value ? True : False;                           \
+    return lhs_value op rhs_value ? ConstPool.getTrue() : ConstPool.getFalse(); \
 }                                                                           \
 if(rhs->isFloat()){                                                         \
     float rhs_value = dynamic_cast<FloatConstant *>(rhs)->value;            \
-    return lhs_value op rhs_value ? True : False;                           \
+    return lhs_value op rhs_value ? ConstPool.getTrue() : ConstPool.getFalse(); \
 }                                                                           \
-if(rhs->isI1()){                                                          \
+if(rhs->isI1()){                                                            \
     int rhs_value = dynamic_cast<BoolConstant *>(rhs)->value;               \
-    return lhs_value op rhs_value ? True : False;                           \
+    return lhs_value op rhs_value ? ConstPool.getTrue() : ConstPool.getFalse(); \
 }                                                                           \
 return nullptr;
 
@@ -58,13 +56,11 @@ if(lhs->isFloat()){                                                         \
     float lhs_value = dynamic_cast<FloatConstant *>(lhs)->value;            \
     rhs_relation(op)                                                        \
 }                                                                           \
-if(lhs->isI1()){                                                          \
+if(lhs->isI1()){                                                            \
     int lhs_value = dynamic_cast<BoolConstant *>(lhs)->value;               \
     rhs_relation(op)                                                        \
 }                                                                           \
 return nullptr;
-
-
 
 namespace IR{
     ostream &operator<<(ostream &os, const Printable &r) {
@@ -109,7 +105,7 @@ namespace IR{
 
     Constant *mod(Constant *lhs, Constant *rhs) {
         IntConstant *lhs_int = dynamic_cast<IntConstant *>(lhs), *rhs_int = dynamic_cast<IntConstant *>(rhs);
-        return new IntConstant(lhs_int->value % rhs_int->value);
+        return ConstPool.getIntConstant(lhs_int->value % rhs_int->value);
     }
 
     Constant *eq(Constant *lhs, Constant *rhs) {
@@ -142,11 +138,19 @@ namespace IR{
     }
 
     Constant *IntConstant::operator!() {
-        return value ? False : True;
+        return value ? ConstPool.getFalse() : ConstPool.getTrue();
     }
 
-    bool IntConstant::isTrue() {
+    bool IntConstant::isTrue() const{
         return value;
+    }
+
+    bool IntConstant::is1() const{
+        return value == 1;
+    }
+
+    bool IntConstant::is0() const{
+        return value == 0;
     }
 
     void IntConstant::print(ostream &os) const {
@@ -171,11 +175,19 @@ namespace IR{
     }
 
     Constant *FloatConstant::operator!() {
-        return value ? False : True;
+        return value ? ConstPool.getFalse() : ConstPool.getTrue();
     }
 
-    bool FloatConstant::isTrue() {
+    bool FloatConstant::isTrue() const{
         return value;
+    }
+
+    bool FloatConstant::is1() const{
+        return value == 1;
+    }
+
+    bool FloatConstant::is0() const{
+        return value == 0;
     }
 
     void FloatConstant::print(ostream &os) const {
@@ -183,25 +195,70 @@ namespace IR{
     }
 
     Constant *BoolConstant::operator-() {
-        return value ? new IntConstant(-1) : new IntConstant(0);
+        return value ? ConstPool.getIntConstant(-1) : ConstPool.getIntConstant(0);
     }
 
     Constant *BoolConstant::operator!() {
-        return value ? False : True;
+        return value ? ConstPool.getFalse() : ConstPool.getTrue();
     }
 
-    bool BoolConstant::isTrue() {
+    bool BoolConstant::isTrue() const{
         return value;
+    }
+
+    bool BoolConstant::is1() const{
+        return value == 1;
+    }
+
+    bool BoolConstant::is0() const{
+        return value == 0;
     }
 
     void BoolConstant::print(ostream &os) const {
         os << getBasicType() << " " << (value ? "true" : "false");
     }
 
+    IntConstant *ConstantPool::getIntConstant(int num){
+        if(intPool.count(num))
+            return intPool[num];
+        IntConstant *intConstant = new IntConstant(num);
+        intPool[num] = intConstant;
+        return intConstant;
+    }
+
+    FloatConstant *ConstantPool::getFloatConstant(float num){
+        if(floatPool.count(num))
+            return floatPool[num];
+        FloatConstant *floatConstant = new FloatConstant(num);
+        floatPool[num] = floatConstant;
+        return floatConstant;
+    }
+
+    BoolConstant *ConstantPool::getTrue(){
+        return True;
+    }
+
+    BoolConstant *ConstantPool::getFalse(){
+        return False;
+    }
+
+    ConstantPool ConstPool;
+
     int Var::count_elements() const{
         int ret = 1;
         for (int i : type.array_dims) ret *= i;
         return ret;
+    }
+
+    void Var::replaceAllUsesWith(IRValue *irValue) {
+        for(list<Instr *>::const_iterator it = users.begin(); it != users.end() ;){
+            Instr *user = *it;
+            user->replaceV1WithV2(this, irValue);
+            it = delete_user(user);
+            if(auto var = dynamic_cast<Var *>(irValue)){
+                var->add_user(user);
+            }
+        }
     }
 
     void Var::print(ostream &os) const {
@@ -212,19 +269,60 @@ namespace IR{
         }
     }
 
+    std::__list_const_iterator<Instr *, void *> Instr::eraseFromParent(){
+        return getParent()->remove(this);
+    }
+
+    void BB::merge_to(BB *pred){
+        for(auto succ : getSuccessor()){
+            succ->preds.erase(this);
+            succ->preds.insert(pred);
+            for(auto instr : succ->instrs){//将后继基本块的phi指令中的当前基本块改为前驱基本块
+                if(auto phi = dynamic_cast<Phi *>(instr)){
+                    if(phi->incomings.count(this)) {
+                        phi->incomings[pred] = phi->incomings[this];
+                        phi->incomings.erase(this);
+                    }
+                } else
+                    break;
+            }
+        }
+
+        pred->instrs.pop_back();//删除前驱基本块跳转指令
+        //将当前基本块的指令移动到前驱基本块
+        for(auto it = instrs.begin(); it != instrs.end(); ){
+            pred->push(*it);
+            it = instrs.erase(it);
+        }
+    }
+
     void BB::print(ostream &os) const {
         os << name.substr(1) << ":";
         if(!preds.empty()){
-            os << "                                               ; preds = ";
-            for(int i = 0; i < preds.size(); i++){
-                if(i) os << ", ";
-                os << preds[i]->name;
+            auto it = preds.begin();
+            os << "                                               ; preds = " << (*it++)->name;
+            for(; it != preds.end(); ++it){
+                os << ", " << (*it)->name;
             }
         }
         os << "\n";
         for (auto &x : instrs) {
             os << "\t" << *x << "\n";
         }
+    }
+
+    vector<BB *> BB::getSuccessor(){
+        vector<BB *> successors;
+        if(dynamic_cast<ControlInstr *>(instrs.back())){
+            if(auto jump = dynamic_cast<Jump *>(instrs.back())){
+                successors.push_back(jump->target);
+            }
+            if(auto branch = dynamic_cast<Branch *>(instrs.back())){
+                successors.push_back(branch->target1);
+                successors.push_back(branch->target0);
+            }
+        }
+        return successors;
     }
 
     void LibFunc::print(ostream &os) const {
@@ -263,16 +361,25 @@ namespace IR{
         for (auto &instr : global_BB.instrs) os << *instr << "\n";
         os << "\n";
         for (auto &lib_f : lib_funcs){
-            if(lib_f.second->used) os << *lib_f.second << "\n";
+            if(lib_f->used) os << *lib_f << "\n";
         }
         os << "\n";
-        for (auto &f : funcs) os << *f.second << "\n";
-        os << "attributes #0 = { noinline nounwind optnone \"frame-pointer\"=\"all\" \"min-legal-vector-width\"=\"0\" \"no-trapping-math\"=\"true\" \"stack-protector-buffer-size\"=\"8\" \"target-cpu\"=\"arm1176jzf-s\" \"target-features\"=\"+armv6kz,+dsp,+fp64,+strict-align,+vfp2,+vfp2sp,-aes,-d32,-fp-armv8,-fp-armv8d16,-fp-armv8d16sp,-fp-armv8sp,-fp16,-fp16fml,-fullfp16,-neon,-sha2,-thumb-mode,-vfp3,-vfp3d16,-vfp3d16sp,-vfp3sp,-vfp4,-vfp4d16,-vfp4d16sp,-vfp4sp\" }\n"
+        for (auto &f : funcs) os << *f << "\n";
+        os << "attributes #0 = { noinline nounwind \"frame-pointer\"=\"all\" \"min-legal-vector-width\"=\"0\" \"no-trapping-math\"=\"true\" \"stack-protector-buffer-size\"=\"8\" \"target-cpu\"=\"arm1176jzf-s\" \"target-features\"=\"+armv6kz,+dsp,+fp64,+strict-align,+vfp2,+vfp2sp,-aes,-d32,-fp-armv8,-fp-armv8d16,-fp-armv8d16sp,-fp-armv8sp,-fp16,-fp16fml,-fullfp16,-neon,-sha2,-thumb-mode,-vfp3,-vfp3d16,-vfp3d16sp,-vfp3sp,-vfp4,-vfp4d16,-vfp4d16sp,-vfp4sp\" }\n"
               "attributes #1 = { \"frame-pointer\"=\"all\" \"no-trapping-math\"=\"true\" \"stack-protector-buffer-size\"=\"8\" \"target-cpu\"=\"arm1176jzf-s\" \"target-features\"=\"+armv6kz,+dsp,+fp64,+strict-align,+vfp2,+vfp2sp,-aes,-d32,-fp-armv8,-fp-armv8d16,-fp-armv8d16sp,-fp-armv8sp,-fp16,-fp16fml,-fullfp16,-neon,-sha2,-thumb-mode,-vfp3,-vfp3d16,-vfp3d16sp,-vfp3sp,-vfp4,-vfp4d16,-vfp4d16sp,-vfp4sp\" }";
     }
 }
 
 namespace IR{
+    StoreInstr::StoreInstr(IRValue *value, IRValue *address) : value(value), address(address){
+        if(auto var = dynamic_cast<Var *>(value)) var->add_user(this);
+        if(auto var = dynamic_cast<Var *>(address)) var->add_user(this);
+    }
+
+    void StoreInstr::replaceV1WithV2(IRValue *v1, IRValue *v2){
+        value == v1 ? value = v2 : address = v2;
+    }
+
     void StoreInstr::print(ostream &os) const {
         os << "store ";
         if(value->isVar()){
@@ -290,17 +397,31 @@ namespace IR{
         os << "br label " << target->name;
     }
 
+    Branch::Branch(IRValue *cond, BB *target1, BB *target0) : cond(cond), target1(target1), target0(target0){
+        if(auto var = dynamic_cast<Var *>(cond)) var->add_user(this);
+    }
+
+    void Branch::replaceV1WithV2(IRValue *v1, IRValue *v2){
+        cond = v2;
+    }
+
     void Branch::print(ostream &os) const {
         os << "br " << *cond << ", label " << target1->name << ", label " << target0->name;
     }
 
+    Return::Return(IRValue *value) : value(value){
+            if(auto var = dynamic_cast<Var *>(value)) var->add_user(this);
+    }
+
+    void Return::replaceV1WithV2(IRValue *v1, IRValue *v2){
+        value = v2;
+    }
+
     void Return::print(ostream &os) const {
-        if(value){
-            Var *var = dynamic_cast<Var *>(value);
-            os << "ret " << var->getType() << " " << var->name;
-            return;
-        }
-        os << "ret void";
+        if(value)
+            os << "ret " << *value;
+        else
+            os << "ret void";
     }
 
     void recursively_print(ostream &os, Var *var, Type type, int &index){
@@ -322,6 +443,10 @@ namespace IR{
         }
     }
 
+    bool GloablDecl::same(Instr *instr) const{
+        return false;
+    }
+
     void GloablDecl::print(ostream &os) const {
         Var *var = dynamic_cast<Var *>(left_value);
         os << var->getValue() << " = dso_local " << (var->isConst() ? "constant " : "global ");
@@ -341,9 +466,25 @@ namespace IR{
         os << ", align 4";
     }
 
+    bool Alloca::same(Instr *instr) const{
+        return false;
+    }
+
     void Alloca::print(ostream &os) const {
         Var *var = dynamic_cast<Var *>(left_value);
         os << var->name << " = alloca " << var->getType(1) << ", align 4";
+    }
+
+    Load::Load(IRValue *left_value, IRValue *right_value) : VarWriteInstr(left_value), right_value(right_value){
+        if(auto var = dynamic_cast<Var *>(right_value)) var->add_user(this);
+    }
+
+    void Load::replaceV1WithV2(IRValue *v1, IRValue *v2){
+        right_value = v2;
+    }
+
+    bool Load::same(Instr *instr) const{
+        return false;
     }
 
     void Load::print(ostream &os) const {
@@ -353,6 +494,38 @@ namespace IR{
 
     void UnaryOperator::print(ostream &os) const { os << get_name(); }
 
+    UnaryOperation::UnaryOperation(IRValue *left_value, IRValue *right_value, UnaryOperator op):
+    VarWriteInstr(left_value), right_value(right_value), op(op){
+        if(auto var = dynamic_cast<Var *>(right_value)) var->add_user(this);
+    }
+
+    IRValue * UnaryOperation::constantFold(){
+        if(right_value->isConstant()){
+            switch (op.type) {
+                case UnaryOperator::ZEXT:
+                    return ConstPool.getIntConstant(dynamic_cast<BoolConstant *>(right_value)->value);
+                case UnaryOperator::FTOI:
+                    return ConstPool.getIntConstant(dynamic_cast<FloatConstant *>(right_value)->value);
+                case UnaryOperator::ITOF:
+                    return ConstPool.getFloatConstant(dynamic_cast<IntConstant *>(right_value)->value);
+                case UnaryOperator::FNEG:
+                    return ConstPool.getFloatConstant(-dynamic_cast<FloatConstant *>(right_value)->value);
+            }
+        }
+        return nullptr;
+    }
+
+    void UnaryOperation::replaceV1WithV2(IRValue *v1, IRValue *v2){
+        right_value = v2;
+    }
+
+    bool UnaryOperation::same(Instr *instr) const{
+        if(auto unaryOperation = dynamic_cast<UnaryOperation *>(instr))
+            if(op.type == unaryOperation->op.type && right_value == unaryOperation->right_value)
+                return true;
+        return false;
+    }
+
     void UnaryOperation::print(ostream &os) const {
         os << left_value->getValue() << " = " << op << " " << *right_value;
         if(op.type != UnaryOperator::FNEG) os << " to " << left_value->getType();
@@ -360,8 +533,123 @@ namespace IR{
 
     void BinaryOperator::print(ostream &os) const {os << get_name(); }
 
+    BinaryOperation::BinaryOperation(IRValue *left_value, IRValue *lhs,  IRValue *rhs, BinaryOperator op):
+    VarWriteInstr(left_value), lhs(lhs), rhs(rhs), op(op){
+        if(auto var = dynamic_cast<Var *>(lhs)) var->add_user(this);
+        if(auto var = dynamic_cast<Var *>(rhs)) var->add_user(this);
+    }
+
+    IRValue *BinaryOperation::constantFold(){
+        if(lhs->isConstant() && rhs->isConstant()){//两个都是常数，直接返回常数值
+            Constant *lhs_const = dynamic_cast<Constant *>(lhs), *rhs_const = dynamic_cast<Constant *>(rhs);
+            switch (op.type) {
+                case BinaryOperator::ADD: case BinaryOperator::FADD:
+                    return add(lhs_const, rhs_const);
+                case BinaryOperator::SUB: case BinaryOperator::FSUB:
+                    return sub(lhs_const, rhs_const);
+                case BinaryOperator::MUL: case BinaryOperator::FMUL:
+                    return mul(lhs_const, rhs_const);
+                case BinaryOperator::DIV: case BinaryOperator::FDIV:
+                    return div(lhs_const, rhs_const);
+                case BinaryOperator::MOD:
+                    return mod(lhs_const, rhs_const);
+                case BinaryOperator::EQ: case BinaryOperator::UEQ:
+                    return eq(lhs_const, rhs_const);
+                case BinaryOperator::NE: case BinaryOperator::UNE:
+                    return ne(lhs_const, rhs_const);
+                case BinaryOperator::GT: case BinaryOperator::UGT:
+                    return gt(lhs_const, rhs_const);
+                case BinaryOperator::GE: case BinaryOperator::UGE:
+                    return ge(lhs_const, rhs_const);
+                case BinaryOperator::LT: case BinaryOperator::ULT:
+                    return lt(lhs_const, rhs_const);
+                case BinaryOperator::LE: case BinaryOperator::ULE:
+                    return le(lhs_const, rhs_const);
+                case BinaryOperator::XOR:
+                    return lhs_const != rhs_const ? ConstPool.getTrue() : ConstPool.getFalse();
+            }
+        }
+        if(lhs->isConstant() || rhs->isConstant()){//其中一个是常数，可能是不变运算
+            if(auto lhs_const = dynamic_cast<Constant *>(lhs)){//左侧是常数
+                if(lhs_const->is0())//  0+
+                    if(op.type == BinaryOperator::ADD || op.type == BinaryOperator::FADD)
+                        return rhs;
+                if(lhs_const->is1())//  1*
+                    if(op.type == BinaryOperator::MUL || op.type == BinaryOperator::FMUL)
+                        return rhs;
+                if(op.type == BinaryOperator::XOR)//  异或假
+                    if(!lhs_const->isTrue())
+                        return rhs;
+            } else{
+                auto rhs_const = dynamic_cast<Constant *>(rhs);//右侧是常数
+                if(rhs_const->is0())//  +-0
+                    if(op.type == BinaryOperator::ADD || op.type == BinaryOperator::FADD
+                    || op.type == BinaryOperator::SUB || op.type == BinaryOperator::FSUB)
+                        return lhs;
+                if(rhs_const->is1())//  */1
+                    if(op.type == BinaryOperator::MUL || op.type == BinaryOperator::FMUL
+                    || op.type == BinaryOperator::DIV || op.type == BinaryOperator::FDIV)
+                        return lhs;
+                if(op.type == BinaryOperator::XOR)//  异或假
+                    if(!rhs_const->isTrue())
+                        return lhs;
+                if(op.type == BinaryOperator::MOD)
+                    if(rhs_const->is1())
+                        return ConstPool.getIntConstant(0);
+            }
+        }
+        return nullptr;
+    }
+
+    void BinaryOperation::replaceV1WithV2(IRValue *v1, IRValue *v2){
+        lhs == v1 ? lhs = v2 : rhs = v2;
+    }
+
+    bool BinaryOperation::same(Instr *instr) const{
+        if(auto unaryOperation = dynamic_cast<BinaryOperation *>(instr))
+            if(op.type == unaryOperation->op.type && lhs == unaryOperation->lhs && rhs == unaryOperation->rhs)
+                return true;
+        return false;
+    }
+
     void BinaryOperation::print(ostream &os) const {
         os << left_value->getValue() << " = " << op << " " << *lhs << ", " << rhs->getValue();
+    }
+
+    GetElementPtr::GetElementPtr(IRValue *left_value, IRValue *start_addr, vector<IRValue *> offset):
+    VarWriteInstr(left_value), start_addr(start_addr), offset(offset){
+        if(auto var = dynamic_cast<Var *>(start_addr)) var->add_user(this);
+        for(auto irValue : offset)
+            if(auto var = dynamic_cast<Var *>(irValue))
+                var->add_user(this);
+    }
+
+    void GetElementPtr::replaceV1WithV2(IRValue *v1, IRValue *v2){
+        if(start_addr == v1){
+            start_addr = v2;
+            return;
+        }
+        for(auto &irValue : offset)
+            if(irValue == v1) {
+                irValue = v2;
+                return;
+            }
+    }
+
+    bool GetElementPtr::same(Instr *instr) const{
+        if(!dynamic_cast<GetElementPtr *>(instr))
+            return false;
+        GetElementPtr *getElementPtr = dynamic_cast<GetElementPtr *>(instr);
+        if(start_addr != getElementPtr->start_addr)
+            return false;
+        if(offset.size() != getElementPtr->offset.size())
+            return false;
+        for(int i = 0; i < offset.size(); i++){
+            if(offset[i] != getElementPtr->offset[i])
+                return false;
+        }
+
+        return true;
     }
 
     void GetElementPtr::print(ostream &os) const {
@@ -369,6 +657,25 @@ namespace IR{
         for(int i = 0; i < offset.size(); i++){
             os << ", " << *offset[i];
         }
+    }
+
+    Call::Call(IRValue *left_value, Func *func, vector<IRValue *> args) : VarWriteInstr(left_value), func(func), args(args){
+        for(auto irValue : args)
+            if(auto var = dynamic_cast<Var *>(irValue))
+                var->add_user(this);
+    }
+
+    void Call::replaceV1WithV2(IRValue *v1, IRValue *v2){
+        for(auto &irValue : args){
+            if(irValue == v1) {
+                irValue = v2;
+                return;
+            }
+        }
+    }
+
+    bool Call::same(Instr *instr) const{
+        return false;
     }
 
     void Call::print(ostream &os) const {
@@ -383,11 +690,36 @@ namespace IR{
         os << ")";
     }
 
+    void Phi::replaceV1WithV2(IRValue *v1, IRValue *v2) {
+        for(auto &incoming : incomings){
+            if(incoming.second == v1) {
+                incoming.second = v2;
+                return;
+            }
+        }
+    }
+
+    bool Phi::same(Instr *instr) const{
+        if(auto phi = dynamic_cast<Phi *>(instr)){
+            if(incomings.size() != phi->incomings.size())
+                return false;
+            for(auto incoming : incomings){
+                if(!phi->incomings.count(incoming.first))
+                    return false;
+                if(phi->incomings[incoming.first] != incoming.second)
+                    return false;
+            }
+        }
+        return false;
+    }
+
     void Phi::print(ostream &os) const {
         os << left_value->getValue() << " = phi " << left_value->getType() << " ";
-        for(int i = 0; i < uses.size(); i++){
-            if(i) os << ", ";
-            os << "[ " << uses[i].first->getValue() << ", " << uses[i].second->name << " ]";
+        unordered_map<BB *, IRValue *>::const_iterator it = incomings.begin();
+        os << "[ " << it->second->getValue() << ", " << it->first->name << " ]";
+        ++it;
+        for(; it != incomings.end(); ++it){
+            os << ", [ " << it->second->getValue() << ", " << it->first->name << " ]";
         }
     }
 }
