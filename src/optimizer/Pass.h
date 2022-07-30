@@ -9,10 +9,12 @@ using namespace IR;
 
 class Pass{
 public:
-    virtual void run() = 0;
+    virtual void run(CompileUnit &ir) = 0;
 };
 
 void numberVar(NormalFunc *func);
-void NumberReversePostorder(BB *bb, unordered_set<BB *> &visited, vector<BB *> &reversePostorder);
-void CalculateIDom(NormalFunc *func, unordered_map<BB *, BB *> &iDom);
+void recursiveRP(BB *bb, unordered_set<BB *> &visited, vector<BB *> &reversePostorder);
+void NumberReversePostorder(NormalFunc *func, vector<BB *> &reversePostorder);
 BB *intersect(BB *b1, BB *b2, unordered_map<BB *, int> blockToReversePostorder, unordered_map<BB *, BB *> &iDom);
+void CalculateIDom(NormalFunc *func, vector<BB *> &reversePostorderToBlock, unordered_map<BB *, BB *> &iDom);
+void CalculateDF(NormalFunc *func, unordered_map<BB *, BB *> &iDom, unordered_map<BB *,vector<BB *>> &df);

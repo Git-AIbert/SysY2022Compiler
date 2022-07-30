@@ -4,11 +4,12 @@
 #include "optimizer/Pass.h"
 
 class BranchOptimizationPass : Pass{
-    CompileUnit &ir;
 
     void branchOptimization(NormalFunc *func);
+    void removeBBFromPhiOfSucc(BB *bb, BB *succ);
+    void replacePhiOfSuccFromBBToPreds(BB *bb, BB *succ);
 
 public:
-    BranchOptimizationPass(CompileUnit &ir) : ir(ir){}
-    void run() override;
+    BranchOptimizationPass(){}
+    void run(CompileUnit &ir) override;
 };

@@ -1,20 +1,19 @@
 #include "PassManager.h"
 
-PassManager::PassManager(CompileUnit &ir){
-    irPasses.push_back((Pass *)new FrontendPass(ir));
+PassManager::PassManager(CompileUnit &ir) : ir(ir){
+    irPasses.push_back((Pass *)new FrontendPass());
+    irPasses.push_back((Pass *)new EmitLLVMPass());
+//    irPasses.push_back((Pass *)new EmitLLVMPass("test.ll"));
 
-    irPasses.push_back((Pass *)new Mem2RegPass(ir));
-    irPasses.push_back((Pass *)new BranchOptimizationPass(ir));
-    irPasses.push_back((Pass *)new GVNPass(ir));
-    irPasses.push_back((Pass *)new PrintPass(ir));
-
-//    irPasses.push_back((Pass *)new BranchOptimizationPass(ir));
-//    irPasses.push_back((Pass *)new GVNPass(ir));
-//    irPasses.push_back((Pass *)new PrintPass(ir));
+    irPasses.push_back((Pass *)new Mem2RegPass());
+    irPasses.push_back((Pass *)new GVNPass());
+    irPasses.push_back((Pass *)new BranchOptimizationPass());
+    irPasses.push_back((Pass *)new EmitLLVMPass());
+//    irPasses.push_back((Pass *)new EmitLLVMPass("array.ll"));
 }
 
 void PassManager::runIRPasses(){
-    for(auto pass : irPasses){
-        pass->run();
+    for(int i = 0; i < irPasses.size(); i++){
+        irPasses[i]->run(ir);
     }
 }

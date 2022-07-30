@@ -3,11 +3,12 @@
 #include "optimizer/FrontendPass.h"
 #include "optimizer/Mem2RegPass.h"
 #include "optimizer/GVNPass.h"
-#include "optimizer/PrintPass.h"
+#include "optimizer/EmitLLVMPass.h"
 #include "optimizer/BranchOptimizationPass.h"
 
 
 class PassManager {
+    CompileUnit &ir;
     vector<Pass *> irPasses;
 
 public:

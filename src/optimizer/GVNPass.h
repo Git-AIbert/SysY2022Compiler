@@ -21,7 +21,7 @@ public:
 };
 
 class GVNPass : Pass{
-    CompileUnit &ir;
+    vector<BB *> reversePostorder;
     unordered_map<BB *, BB *> iDom;
     unordered_map<BB *, vector<BB *>> domTree;
 
@@ -30,6 +30,6 @@ class GVNPass : Pass{
     void GVN(NormalFunc *func);
 
 public:
-    GVNPass(CompileUnit &ir) : ir(ir){}
-    void run() override;
+    GVNPass(){}
+    void run(CompileUnit &ir) override;
 };

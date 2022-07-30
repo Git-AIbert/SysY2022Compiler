@@ -173,6 +173,7 @@ namespace IR{
     struct Var : IRValue{
         string name;//虚拟寄存器名
         Type type;
+        Instr *def;
         QList<Instr *> users;
         vector<IRValue *> init_value;
 
@@ -190,6 +191,7 @@ namespace IR{
         bool isPtr() const{ return type.star; }
         bool hasInit() const{ return !init_value.empty(); }
         void print(ostream &os) const override;
+        void set_def(Instr *instr){ def = instr; }
         void add_user(Instr *instr){ users.push_back(instr); }
         list<Instr *>::const_iterator delete_user(Instr *instr){ return users.remove(instr); }
         void replaceAllUsesWith(IRValue *irValue);
@@ -240,6 +242,8 @@ namespace IR{
             return instrs.erase(instr);
         }
         void add_pred(BB *bb) { preds.insert(bb); }
+        void delete_pred(BB *bb) { preds.erase(bb); }
+        void add_preds(unordered_set<BB *> bb) { preds.insert(bb.begin(), bb.end()); }
         vector<BB *> getSuccessor();
         void merge_to(BB *pred);
         void print(ostream &os) const override;
@@ -338,6 +342,7 @@ namespace IR{
     };
 
     struct ControlInstr : Instr{
+        virtual void replaceB1WithB2(BB *b1, BB *b2) = 0;
     };
 
     struct Jump : ControlInstr{
@@ -345,6 +350,7 @@ namespace IR{
 
         Jump(BB *target) : target(target){}
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
+        void replaceB1WithB2(BB *b1, BB *b2) override{ target = b2; }
         void print(ostream &os) const override;
     };
 
@@ -354,6 +360,7 @@ namespace IR{
 
         Branch(IRValue *cond, BB *target1, BB *target0);
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        void replaceB1WithB2(BB *b1, BB *b2) override{ target1 == b1 ? target1 = b2 : target0 = b2; }
         void print(ostream &os) const override;
     };
 
@@ -362,13 +369,14 @@ namespace IR{
 
         Return(IRValue *value);
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        void replaceB1WithB2(BB *b1, BB *b2) override{}
         void print(ostream &os) const override;
     };
 
     struct VarWriteInstr : Instr{
         IRValue *left_value;
 
-        VarWriteInstr(IRValue *left_value) : left_value(left_value){}
+        VarWriteInstr(IRValue *left_value);
         ~VarWriteInstr(){ if(left_value) delete left_value; }
         virtual bool same(Instr *instr) const = 0;
     };
@@ -492,7 +500,6 @@ namespace IR{
     };
 
     struct Phi : VarWriteInstr{
-//        vector<pair<IRValue *, BB *>> uses;
         unordered_map<BB *, IRValue *> incomings;
 
         Phi(IRValue *left_value) : VarWriteInstr(left_value){}
@@ -502,6 +509,7 @@ namespace IR{
             if(auto var = dynamic_cast<Var *>(irValue)) var->add_user(this);
         }
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        void replaceB1WithBs(BB *b1, unordered_set<BB *> bbs);
         bool same(Instr *instr) const override;
         void print(ostream &os) const override;
     };

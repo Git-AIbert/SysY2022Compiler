@@ -43,11 +43,6 @@ int main(int argc, const char * argv[]) {
     //中间代码优化
     PassManager passManager(ir);
     passManager.runIRPasses();
-
-    //输出到文件
-    ofstream outfile("/Users/ceshi/Desktop/array.ll");
-    outfile << ir << std::endl;
-    outfile.close();
     
     return 0;
 }

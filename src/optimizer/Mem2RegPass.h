@@ -31,9 +31,9 @@ struct RenameData{
 };
 
 class Mem2RegPass : Pass{
-    CompileUnit &ir;
 
     //函数信息
+    vector<BB *> reversePostorder;
     unordered_map<BB *, BB *> iDom;
     unordered_map<BB *,vector<BB *>> df;
     vector<Alloca *> allocas;
@@ -44,7 +44,6 @@ class Mem2RegPass : Pass{
     unordered_set<BB *> liveInBlocks;
 
     bool isAllocaPromotable(Alloca *alloca);
-    void CalculateDF(NormalFunc *func);
     void RemoveFromAllocas(int &AllocaIdx);
     void rewriteSingleStoreAlloca(Alloca *alloca);
     void promoteSingleBlockAlloca(Alloca *alloca);
@@ -55,8 +54,8 @@ class Mem2RegPass : Pass{
     void PromoteMem2Reg(NormalFunc *func);
 
 public:
-    Mem2RegPass(CompileUnit &ir) : ir(ir){}
-    void run() override;
+    Mem2RegPass(){}
+    void run(CompileUnit &ir) override;
 };
 
 
