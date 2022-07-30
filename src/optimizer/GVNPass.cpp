@@ -9,8 +9,8 @@ void GVNPass::runGVNOnBasicBlock(BB *bb, unordered_set<VarWriteInstr *, HashFunc
         Instr *instr = *it;
         if(auto varWriteInstr = dynamic_cast<VarWriteInstr *>(instr)){
             Var *var = dynamic_cast<Var *>(varWriteInstr->left_value);// 指令定义的变量
-
-            if(auto binaryOpration = dynamic_cast<BinaryOperation *>(varWriteInstr)){//常量折叠
+            //常量折叠
+            if(auto binaryOpration = dynamic_cast<BinaryOperation *>(varWriteInstr)){
                 if(auto replace = binaryOpration->constantFold()){
                     var->replaceAllUsesWith(replace);//常量传播
                     it = varWriteInstr->eraseFromParent();
@@ -41,7 +41,8 @@ void GVNPass::runGVNOnBasicBlock(BB *bb, unordered_set<VarWriteInstr *, HashFunc
 
 void GVNPass::GVN(NormalFunc *func){
     unordered_set<VarWriteInstr *, HashFunc, VarWriteInstrCmp> subExprs;
-    CalculateIDom(func, iDom);
+    NumberReversePostorder(func, reversePostorder);
+    CalculateIDom(func, reversePostorder, iDom);
     iDom[func->entry] = nullptr;
     for(auto bb : func->bbs){
         domTree[bb] = {};
@@ -50,11 +51,10 @@ void GVNPass::GVN(NormalFunc *func){
         if(idom.second != nullptr)
             domTree[idom.second].push_back(idom.first);
     }
-
     runGVNOnBasicBlock(func->entry, subExprs);
 }
 
-void GVNPass::run() {
+void GVNPass::run(CompileUnit &ir) {
     for(auto func : ir.funcs){
         GVN(func);
         numberVar(func);

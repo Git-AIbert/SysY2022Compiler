@@ -16,15 +16,22 @@ void numberVar(NormalFunc *func){
     }
 }
 
-void NumberReversePostorder(BB *bb, unordered_set<BB *> &visited, vector<BB *> &reversePostorder){
+void recursiveRP(BB *bb, unordered_set<BB *> &visited, vector<BB *> &reversePostorder){
     visited.insert(bb);
 
     for(auto succ : bb->getSuccessor()){
         if(!visited.count(succ))
-            NumberReversePostorder(succ, visited, reversePostorder);
+            recursiveRP(succ, visited, reversePostorder);
     }
 
     reversePostorder.push_back(bb);//后序
+}
+
+void NumberReversePostorder(NormalFunc *func, vector<BB *> &reversePostorder){
+    reversePostorder.clear();
+
+    unordered_set<BB *> visited;
+    recursiveRP(func->entry, visited, reversePostorder);
 }
 
 BB *intersect(BB *b1, BB *b2, unordered_map<BB *, int> blockToReversePostorder, unordered_map<BB *, BB *> &iDom){
@@ -39,14 +46,10 @@ BB *intersect(BB *b1, BB *b2, unordered_map<BB *, int> blockToReversePostorder, 
     return b1;
 }
 
-void CalculateIDom(NormalFunc *func, unordered_map<BB *, BB *> &iDom){
+void CalculateIDom(NormalFunc *func, vector<BB *> &reversePostorderToBlock, unordered_map<BB *, BB *> &iDom){
     iDom.clear();
 
-    unordered_set<BB *> visited;
-    vector<BB *> reversePostorderToBlock;
     unordered_map<BB *, int> blockToReversePostorder;
-
-    NumberReversePostorder(func->entry, visited, reversePostorderToBlock);
 
     for(int i = 0; i < reversePostorderToBlock.size(); i++){
         blockToReversePostorder[reversePostorderToBlock[i]] = i;
@@ -56,6 +59,7 @@ void CalculateIDom(NormalFunc *func, unordered_map<BB *, BB *> &iDom){
         iDom[bb] = nullptr;
     }
     iDom[func->entry] = func->entry;
+    func->entry->preds.insert(func->entry);
 
     bool changed = true;
     while(changed){
@@ -72,56 +76,40 @@ void CalculateIDom(NormalFunc *func, unordered_map<BB *, BB *> &iDom){
                     break;
                 }
             }
-            for(++it; it != preds.end(); ++it){//与其他有值的前驱基本块找相交节点
-                BB *pred = *it;
-                if(iDom[pred]){
-                    new_idom = intersect(pred, new_idom, blockToReversePostorder, iDom);
+            if(it != preds.end())
+                for(++it; it != preds.end(); ++it){//与其他有值的前驱基本块找相交节点
+                    BB *pred = *it;
+                    if(iDom[pred]){
+                        new_idom = intersect(pred, new_idom, blockToReversePostorder, iDom);
+                    }
                 }
-            }
             if(iDom[bb] != new_idom){
                 iDom[bb] = new_idom;
                 changed = true;
             }
         }
     }
+
+    func->entry->preds.erase(func->entry);
 }
-//void Mem2RegPass::CalculateIDom(NormalFunc *func){
-//    iDom.clear();
-//
-//    unordered_set<BB *> visited;
-//    vector<BB *> reversePostorderToBlock;
-//    unordered_map<BB *, int> blockToReversePostorder;
-//
-//    NumberReversePostorder(func->entry, visited, reversePostorderToBlock);
-//
-//    for(int i = 0; i < reversePostorderToBlock.size(); i++){
-//        blockToReversePostorder[reversePostorderToBlock[i]] = i;
-//    }
-//
-//    for(auto bb : func->bbs){
-//        iDom[bb] = nullptr;
-//    }
-//    iDom[func->entry] = func->entry;
-//
-//    bool changed = true;
-//    while(changed){
-//        changed = false;
-//        for(int i = reversePostorderToBlock.size() - 1; i >= 0; i--){
-//            BB *bb = reversePostorderToBlock[i];
-//            vector<BB *> &preds = bb->preds;
-//
-//            BB *new_idom = preds[0];
-//            for(int j = 1; j < preds.size(); j++){
-//                BB *p = preds[j];
-//                if(iDom[p]){
-//                    new_idom = intersect(p, new_idom, blockToReversePostorder);
-//                }
-//            }
-//            if(iDom[bb] != new_idom){
-//                iDom[bb] = new_idom;
-//                changed = true;
-//            }
-//        }
-//    }
-//}
+
+void CalculateDF(NormalFunc *func, unordered_map<BB *, BB *> &iDom, unordered_map<BB *,vector<BB *>> &df){
+    df.clear();
+
+    for(auto bb : func->bbs){
+        df.insert(make_pair(bb, vector<BB *>()));
+    }
+
+    for(auto bb : func->bbs){
+        if(bb->preds.size() > 1){
+            for(auto pred : bb->preds){
+                BB *runner = pred;
+                while(runner != iDom[bb]){
+                    df[runner].push_back(bb);
+                    runner = iDom[runner];
+                }
+            }
+        }
+    }
+}
 

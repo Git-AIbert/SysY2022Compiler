@@ -136,26 +136,6 @@ void Mem2RegPass::ComputeLiveInBlocks(Alloca *alloca){
     }
 }
 
-void Mem2RegPass::CalculateDF(NormalFunc *func){
-    df.clear();
-
-    for(auto bb : func->bbs){
-        df.insert(make_pair(bb, vector<BB *>()));
-    }
-
-    for(auto bb : func->bbs){
-        if(bb->preds.size() > 1){
-            for(auto pred : bb->preds){
-                BB *runner = pred;
-                while(runner != iDom[bb]){
-                    df[runner].push_back(bb);
-                    runner = iDom[runner];
-                }
-            }
-        }
-    }
-}
-
 void Mem2RegPass::insertPhi(NormalFunc *func, Alloca *alloca){
     unordered_set<BB *> visited;
 
@@ -289,8 +269,9 @@ void Mem2RegPass::PromoteMem2Reg(NormalFunc *func){
     if (allocas.empty())
         return;
 
-    CalculateIDom(func, iDom);
-    CalculateDF(func);
+    NumberReversePostorder(func, reversePostorder);
+    CalculateIDom(func, reversePostorder, iDom);
+    CalculateDF(func, iDom, df);
 
     phiToVarMap.clear();
     for(int allocaNum = 0; allocaNum != allocas.size(); allocaNum++){
@@ -325,7 +306,7 @@ void Mem2RegPass::PromoteMem2Reg(NormalFunc *func){
     simplifyInstruction();
 }
 
-void Mem2RegPass::run() {
+void Mem2RegPass::run(CompileUnit &ir) {
     for(auto func : ir.funcs){
         PromoteMem2Reg(func);
     }

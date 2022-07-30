@@ -254,6 +254,7 @@ namespace IR{
         for(list<Instr *>::const_iterator it = users.begin(); it != users.end() ;){
             Instr *user = *it;
             user->replaceV1WithV2(this, irValue);
+            //维护使用者列表
             it = delete_user(user);
             if(auto var = dynamic_cast<Var *>(irValue)){
                 var->add_user(user);
@@ -291,7 +292,11 @@ namespace IR{
         pred->instrs.pop_back();//删除前驱基本块跳转指令
         //将当前基本块的指令移动到前驱基本块
         for(auto it = instrs.begin(); it != instrs.end(); ){
-            pred->push(*it);
+            Instr *instr = *it;
+            if(auto phi = dynamic_cast<Phi *>(instr))//phi指令放到基本块首
+                pred->push_f(phi);
+            else//其他指令放到基本块尾
+                pred->push(instr);
             it = instrs.erase(it);
         }
     }
@@ -422,6 +427,11 @@ namespace IR{
             os << "ret " << *value;
         else
             os << "ret void";
+    }
+
+    VarWriteInstr::VarWriteInstr(IRValue *left_value) : left_value(left_value){
+        if(auto var = dynamic_cast<Var *>(left_value))
+            var->set_def(this);
     }
 
     void recursively_print(ostream &os, Var *var, Type type, int &index){
@@ -696,6 +706,14 @@ namespace IR{
                 incoming.second = v2;
                 return;
             }
+        }
+    }
+
+    void Phi::replaceB1WithBs(BB *b1, unordered_set<BB *> bbs){
+        if(incomings.count(b1)){
+            for(auto bb : bbs)
+                incomings[bb] = incomings[b1];//将b1替换为b2
+            incomings.erase(b1);
         }
     }
 

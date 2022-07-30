@@ -19,10 +19,6 @@ void FrontendPass::dfs_visit_bb(BB *bb, BB *pre){
 void FrontendPass::standardIR(NormalFunc *func){
     vector<BB *> &bbs = func->bbs;
 
-    BB *return_bb = bbs[1];//将返回基本块放到最后
-    bbs.erase(bbs.begin() + 1);
-    bbs.push_back(return_bb);
-
     BB *entry_bb = bbs[0];
     auto entry_iter = ++entry_bb->instrs.begin();
     //将入口基本块的alloca指令放到基本块的前面
@@ -48,34 +44,19 @@ void FrontendPass::standardIR(NormalFunc *func){
 
     visited.clear();
     dfs_visit_bb(entry_bb, entry_bb);
+    entry_bb->preds.erase(entry_bb);
     for(int i = 0; i < bbs.size(); i++){
         BB *bb = bbs[i];
-        if(!visited.count(bb)){//删除无用基本块
+        if(!visited.count(bb)){//删除不可达基本块
             delete bb;
             bbs.erase(bbs.begin() + i);
             i--;
             continue;
         }
-        if(bb->preds.size() == 1){//融合基本块
-            BB *pred = *(bb->preds.begin());
-            vector<BB *> successors = pred->getSuccessor();
-            if(successors.size() == 1 && successors[0] == bb){
-                pred->instrs.pop_back();//前驱节点删除跳转指令
-                for(auto it = bb->instrs.begin(); it != bb->instrs.end(); ){
-                    pred->push(*it);
-                    it = bb->instrs.erase(it);
-                }
-                delete bb;
-                bbs.erase(bbs.begin() + i);
-                i--;
-            }
-        }
     }
-
-
 }
 
-void FrontendPass::run() {
+void FrontendPass::run(CompileUnit &ir) {
     for(auto func : ir.funcs){
         standardIR(func);
         numberVar(func);
