@@ -274,33 +274,6 @@ namespace IR{
         return getParent()->remove(this);
     }
 
-    void BB::merge_to(BB *pred){
-        for(auto succ : getSuccessor()){
-            succ->preds.erase(this);
-            succ->preds.insert(pred);
-            for(auto instr : succ->instrs){//将后继基本块的phi指令中的当前基本块改为前驱基本块
-                if(auto phi = dynamic_cast<Phi *>(instr)){
-                    if(phi->incomings.count(this)) {
-                        phi->incomings[pred] = phi->incomings[this];
-                        phi->incomings.erase(this);
-                    }
-                } else
-                    break;
-            }
-        }
-
-        pred->instrs.pop_back();//删除前驱基本块跳转指令
-        //将当前基本块的指令移动到前驱基本块
-        for(auto it = instrs.begin(); it != instrs.end(); ){
-            Instr *instr = *it;
-            if(auto phi = dynamic_cast<Phi *>(instr))//phi指令放到基本块首
-                pred->push_f(phi);
-            else//其他指令放到基本块尾
-                pred->push(instr);
-            it = instrs.erase(it);
-        }
-    }
-
     void BB::print(ostream &os) const {
         os << name.substr(1) << ":";
         if(!preds.empty()){
