@@ -1,5 +1,32 @@
 #include "BranchOptimizationPass.h"
 
+void BranchOptimizationPass::mergeBBToPred(BB *bb, BB *pred){
+    for(auto succ : bb->getSuccessor()){
+        succ->preds.erase(bb);
+        succ->preds.insert(pred);
+        for(auto instr : succ->instrs){//将后继基本块的phi指令中的当前基本块改为前驱基本块
+            if(auto phi = dynamic_cast<Phi *>(instr)){
+                if(phi->incomings.count(bb)) {
+                    phi->incomings[pred] = phi->incomings[bb];
+                    phi->incomings.erase(bb);
+                }
+            } else
+                break;
+        }
+    }
+
+    pred->instrs.pop_back();//删除前驱基本块跳转指令
+    //将当前基本块的指令移动到前驱基本块
+    for(auto it = bb->instrs.begin(); it != bb->instrs.end(); ){
+        Instr *instr = *it;
+        if(auto phi = dynamic_cast<Phi *>(instr))//phi指令放到基本块首
+            pred->push_f(phi);
+        else//其他指令放到基本块尾
+            pred->push(instr);
+        it = bb->instrs.erase(it);
+    }
+}
+
 void BranchOptimizationPass::removeBBFromPhiOfSucc(BB *bb, BB *succ){
     for(auto it = succ->instrs.begin(); it != succ->instrs.end(); ){
         Instr *instr = *it;
@@ -128,7 +155,7 @@ void BranchOptimizationPass::branchOptimization(NormalFunc *func){//跳转指令
                 BB *pred = *(bb->preds.begin());
                 vector<BB *> pred_successors = pred->getSuccessor();
                 if(pred_successors.size() == 1 && pred_successors[0] == bb){//前驱基本块的后继唯一且为当前基本块
-                    bb->merge_to(pred);//将当前基本块融合到前驱基本块
+                    mergeBBToPred(bb, pred);//将当前基本块融合到前驱基本块
                     delete bb;
                     bbs.erase(bbs.begin() + i);
                     i--;

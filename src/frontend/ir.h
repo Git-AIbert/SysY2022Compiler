@@ -245,7 +245,6 @@ namespace IR{
         void delete_pred(BB *bb) { preds.erase(bb); }
         void add_preds(unordered_set<BB *> bb) { preds.insert(bb.begin(), bb.end()); }
         vector<BB *> getSuccessor();
-        void merge_to(BB *pred);
         void print(ostream &os) const override;
     };
 
