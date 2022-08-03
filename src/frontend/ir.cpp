@@ -132,12 +132,11 @@ namespace IR{
         const_relation_operation(>=)
     }
 
-    Constant *IntConstant::operator-() {
-        value = -value;
-        return this;
+    Constant *IntConstant::operator-() const {
+        return ConstPool.getIntConstant(-value);
     }
 
-    Constant *IntConstant::operator!() {
+    Constant *IntConstant::operator!() const {
         return value ? ConstPool.getFalse() : ConstPool.getTrue();
     }
 
@@ -169,12 +168,11 @@ namespace IR{
         return str;
     }
 
-    Constant *FloatConstant::operator-() {
-        value = -value;
-        return this;
+    Constant *FloatConstant::operator-() const {
+        return ConstPool.getFloatConstant(-value);
     }
 
-    Constant *FloatConstant::operator!() {
+    Constant *FloatConstant::operator!() const {
         return value ? ConstPool.getFalse() : ConstPool.getTrue();
     }
 
@@ -194,11 +192,11 @@ namespace IR{
         os << getBasicType() << " " << getValue();
     }
 
-    Constant *BoolConstant::operator-() {
+    Constant *BoolConstant::operator-() const {
         return value ? ConstPool.getIntConstant(-1) : ConstPool.getIntConstant(0);
     }
 
-    Constant *BoolConstant::operator!() {
+    Constant *BoolConstant::operator!() const {
         return value ? ConstPool.getFalse() : ConstPool.getTrue();
     }
 
@@ -589,9 +587,62 @@ namespace IR{
     }
 
     bool BinaryOperation::same(Instr *instr) const{
-        if(auto unaryOperation = dynamic_cast<BinaryOperation *>(instr))
-            if(op.type == unaryOperation->op.type && lhs == unaryOperation->lhs && rhs == unaryOperation->rhs)
-                return true;
+        if(auto unaryOperation = dynamic_cast<BinaryOperation *>(instr)){
+            if(op.type == unaryOperation->op.type){
+                if(lhs == unaryOperation->lhs && rhs == unaryOperation->rhs)
+                    return true;
+            }
+            if(lhs == unaryOperation->rhs && rhs == unaryOperation->lhs){
+                switch (op.type) {
+                    case BinaryOperator::ADD:
+                    case BinaryOperator::MUL:
+                    case BinaryOperator::FADD:
+                    case BinaryOperator::FMUL:
+                    case BinaryOperator::EQ:
+                    case BinaryOperator::NE:
+                    case BinaryOperator::UEQ:
+                    case BinaryOperator::UNE:
+                    case BinaryOperator::XOR:
+                        if(op.type == unaryOperation->op.type)
+                            return true;
+                        break;
+                    case BinaryOperator::GT:
+                        if(unaryOperation->op.type == BinaryOperator::LT)
+                            return true;
+                        break;
+                    case BinaryOperator::GE:
+                        if(unaryOperation->op.type == BinaryOperator::LE)
+                            return true;
+                        break;
+                    case BinaryOperator::LT:
+                        if(unaryOperation->op.type == BinaryOperator::GT)
+                            return true;
+                        break;
+                    case BinaryOperator::LE:
+                        if(unaryOperation->op.type == BinaryOperator::GE)
+                            return true;
+                        break;
+                    case BinaryOperator::UGT:
+                        if(unaryOperation->op.type == BinaryOperator::ULT)
+                            return true;
+                        break;
+                    case BinaryOperator::UGE:
+                        if(unaryOperation->op.type == BinaryOperator::ULE)
+                            return true;
+                        break;
+                    case BinaryOperator::ULT:
+                        if(unaryOperation->op.type == BinaryOperator::UGT)
+                            return true;
+                        break;
+                    case BinaryOperator::ULE:
+                        if(unaryOperation->op.type == BinaryOperator::UGE)
+                            return true;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
         return false;
     }
 

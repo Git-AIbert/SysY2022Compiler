@@ -78,8 +78,8 @@ namespace IR{
         Constant(Type::BasicType basicType = Type::i32) : IRValue(false), basic_type(basicType){}
         virtual string getType(int minus_star = 0) const override{ return getBasicType(); }
         string getValue() const override{ return "error"; }
-        virtual Constant *operator-() = 0;
-        virtual Constant *operator!() = 0;
+        virtual Constant *operator-() const = 0;
+        virtual Constant *operator!() const = 0;
         const char* getBasicType() const{
             static const char *names[] = {"i1", "i32", "float"};
             return names[(int)basic_type];
@@ -107,12 +107,12 @@ namespace IR{
     struct ConstantPool;
 
     struct IntConstant : Constant{
-        int value;
+        const int value;
 
         string getValue() const override{ return to_string(value); }
         void print(ostream &os) const override;
-        Constant *operator-() override;
-        Constant *operator!() override;
+        Constant *operator-() const override;
+        Constant *operator!() const override;
         bool isTrue() const override;
         bool is1() const override;
         bool is0() const override;
@@ -123,12 +123,12 @@ namespace IR{
     };
 
     struct FloatConstant : Constant{
-        float value;
+        const float value;
 
         string getValue() const override;
         void print(ostream &os) const override;
-        Constant *operator-() override;
-        Constant *operator!() override;
+        Constant *operator-() const override;
+        Constant *operator!() const override;
         bool isTrue() const override;
         bool is1() const override;
         bool is0() const override;
@@ -143,8 +143,8 @@ namespace IR{
 
         string getValue() const override{ return (value ? "true" : "false"); }
         void print(ostream &os) const override;
-        Constant *operator-() override;
-        Constant *operator!() override;
+        Constant *operator-() const override;
+        Constant *operator!() const override;
         bool isTrue() const override;
         bool is1() const override;
         bool is0() const override;
@@ -173,7 +173,7 @@ namespace IR{
     struct Var : IRValue{
         string name;//虚拟寄存器名
         Type type;
-        Instr *def;
+        Instr *def = nullptr;//变量的定义指令，函数参数没有定义指令
         QList<Instr *> users;
         vector<IRValue *> init_value;
 
@@ -209,7 +209,10 @@ namespace IR{
         std::__list_const_iterator<Instr *, void *> eraseFromParent();
     };
 
+    struct NormalFunc;
+
     struct BB : Printable{
+        NormalFunc *parent;
         string name;
         QList<Instr *> instrs;
         unordered_set<BB *> preds;
@@ -218,8 +221,8 @@ namespace IR{
             for(list<Instr *>::const_iterator it = instrs.begin(); it != instrs.end(); ++it)
                 delete *it;
         }
-        BB() : name(){}
-        BB(string name) : name(name){}
+        BB(NormalFunc *parent) : name(), parent(parent){}
+        BB(string name, NormalFunc *parent) : name(name), parent(parent){}
         void push(Instr *instr) {//添加指令
             instrs.push_back(instr);
             instr->setParent(this);
@@ -245,6 +248,7 @@ namespace IR{
         void delete_pred(BB *bb) { preds.erase(bb); }
         void add_preds(unordered_set<BB *> bb) { preds.insert(bb.begin(), bb.end()); }
         vector<BB *> getSuccessor();
+        int getLoopDepth();
         void print(ostream &os) const override;
     };
 
@@ -282,7 +286,7 @@ namespace IR{
             return entry;
         }
         BB *new_BB() {
-            BB *bb = new BB('%' + to_string(max_id++));
+            BB *bb = new BB('%' + to_string(max_id++), this);
             bbs.emplace_back(bb);
             return bb;
         }
@@ -316,6 +320,7 @@ namespace IR{
         vector<LibFunc *> lib_funcs;//修改为vector
         vector<NormalFunc *> funcs;
 
+        CompileUnit() : global_BB(nullptr){}
         LibFunc *new_LibFunc(string name, Func::ReturnType return_type, vector<Type> args_type){
             LibFunc *libFunc = new LibFunc("@" + name, return_type, args_type);
             lib_funcs.push_back(libFunc);

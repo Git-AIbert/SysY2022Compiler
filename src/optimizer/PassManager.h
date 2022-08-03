@@ -5,6 +5,7 @@
 #include "optimizer/GVNPass.h"
 #include "optimizer/EmitLLVMPass.h"
 #include "optimizer/BranchOptimizationPass.h"
+#include "optimizer/LICMPass.h"
 
 
 class PassManager {
