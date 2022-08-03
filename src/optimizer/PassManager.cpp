@@ -2,11 +2,9 @@
 
 PassManager::PassManager(CompileUnit &ir) : ir(ir){
     irPasses.push_back((Pass *)new FrontendPass());
-    irPasses.push_back((Pass *)new EmitLLVMPass());
-//    irPasses.push_back((Pass *)new EmitLLVMPass("test.ll"));
-
     irPasses.push_back((Pass *)new Mem2RegPass());
     irPasses.push_back((Pass *)new GVNPass());
+    irPasses.push_back((Pass *)new LICMPass());
     irPasses.push_back((Pass *)new BranchOptimizationPass());
     irPasses.push_back((Pass *)new EmitLLVMPass());
 //    irPasses.push_back((Pass *)new EmitLLVMPass("array.ll"));

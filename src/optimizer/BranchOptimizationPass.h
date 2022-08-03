@@ -1,5 +1,4 @@
 #pragma once
-#include <stack>
 #include "frontend/ir.h"
 #include "optimizer/Pass.h"
 

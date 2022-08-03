@@ -90,6 +90,7 @@ void CalculateIDom(NormalFunc *func, vector<BB *> &reversePostorderToBlock, unor
         }
     }
 
+    iDom.erase(func->entry);
     func->entry->preds.erase(func->entry);
 }
 
@@ -100,6 +101,7 @@ void CalculateDF(NormalFunc *func, unordered_map<BB *, BB *> &iDom, unordered_ma
         df.insert(make_pair(bb, vector<BB *>()));
     }
 
+    iDom[func->entry] = func->entry;
     for(auto bb : func->bbs){
         if(bb->preds.size() > 1){
             for(auto pred : bb->preds){
@@ -112,4 +114,29 @@ void CalculateDF(NormalFunc *func, unordered_map<BB *, BB *> &iDom, unordered_ma
         }
     }
 }
+
+void CalculateDomTree(NormalFunc *func, unordered_map<BB *, BB *> &iDom, unordered_map<BB *, unordered_set<BB *>> &domTree){
+    for(auto bb : func->bbs){
+        domTree[bb] = {};
+    }
+    for(auto idom : iDom){
+        if(idom.second != nullptr){
+            domTree[idom.second].insert(idom.first);
+        }
+    }
+}
+
+void dfs_compute_domers(BB *bb, unordered_set<BB *> doms, unordered_map<BB *, unordered_set<BB *>> &domTree, unordered_map<BB *, unordered_set<BB *>> &domers){
+    doms.insert(bb);
+    domers[bb].insert(doms.begin(), doms.end());
+    for(auto child : domTree[bb]){
+        dfs_compute_domers(child, doms, domTree, domers);
+    }
+}
+
+void CalculateDomers(NormalFunc *func, unordered_map<BB *, unordered_set<BB *>> &domTree, unordered_map<BB *, unordered_set<BB *>> &domers){
+    dfs_compute_domers(func->entry, {}, domTree, domers);
+}
+
+
 

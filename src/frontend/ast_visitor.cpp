@@ -709,63 +709,74 @@ antlrcpp::Any ASTVisitor::visitCond(SysYParser::CondContext *ctx) {
 antlrcpp::Any ASTVisitor::visitLVal(SysYParser::LValContext *ctx) {
     Var *start_addr = resolve(ctx->Identifier()->getText());
     int start_star = start_addr->type.star;
-    //如果是两个**，需要取Load，相当于一次GetElementPtr00，之后的第一次GetElementPtr可以省略第一个0
+    bool isPara = false;
+    /*
+     * start_star == start_addr->type.star 表示start_star只有一个*
+     * 一个*的时候是正常的对a[10]取地址，此时a的类型是[10 x i32]*
+     * %n = getelementptr [10 x i32], [10 x i32]* %a, i32 0, i32 1
+     * 两个*的时候是对参数数组a[]取地址，此时a的类型是i32**
+     * 需要先进行一次load得到i32*
+     * 然后再进行getelementptr，此时的getelementptr不需要填充第一个0
+     */
     if(start_star > 1){
+        isPara = true;
         Var *var = cur_func->new_Var(start_addr->type);
+        var->type.is_const = false;//load后得到的变量一定不是常量
         var->type.star = start_star - 1;
         cur_bb->push(new Load(var, start_addr));
         start_addr = var;
     }
     if(ctx->exp().size()){
-//        //方式一：分多次求得地址
-//        //第一次GetElementPtr指令，需要判断是否添加第一个0
-//        Var *var = cur_func->new_Var(start_addr->type);
-//        var->type.array_dims.erase(var->type.array_dims.begin(), var->type.array_dims.begin() + 1 - (start_star - start_addr->type.star));
-//
-//        ExpValue expValue = ctx->exp()[0]->accept(this);
-//        IRValue *irValue = expValue.value;
-//        if(expValue.is_left_value)
-//            irValue = to_right_value(irValue);
-//        vector<IRValue *> offset;
-//        if(start_star == start_addr->type.star)
-//            offset.push_back(new IntConstant(0));
-//        offset.push_back(irValue);
-//        cur_bb->push(new GetElementPtr(var, start_addr, offset));
-//        start_addr = var;
-//        //之后的GetElementPtr指令
-//        for(int i = 1; i < ctx->exp().size(); i++){
-//            var = cur_func->new_Var(start_addr->type);
-//            var->type.array_dims.erase(var->type.array_dims.begin(), var->type.array_dims.begin() + 1);
-//
-//            expValue = ctx->exp()[i]->accept(this);
-//            irValue = expValue.value;
-//            if(expValue.is_left_value)
-//                irValue = to_right_value(irValue);
-//            offset.clear();
-//            offset.push_back(new IntConstant(0));
-//            offset.push_back(irValue);
-//            cur_bb->push(new GetElementPtr(var, start_addr, offset));
-//            start_addr = var;
-//        }
-//        return ExpValue{var, true};//返回数组
-
-        //方式二：一次GetElementPtr指令求得地址
-        Var *var = cur_func->new_Var(start_addr->type);
-        var->type.is_const = false;
-        int minux_dims = ctx->exp().size() - (start_star - start_addr->type.star);
-        var->type.array_dims.erase(var->type.array_dims.begin(), var->type.array_dims.begin() + minux_dims);
+        //方式一：分多次求得地址
         vector<IRValue *> offset;
-        if(start_star == start_addr->type.star)
+        Var *var = cur_func->new_Var(start_addr->type);
+        var->type.is_const = false;//getelementptr后得到的变量一定不是常量
+        if(!isPara){//不是参数，需要填充0并删除第一个维度
             offset.push_back(ConstPool.getIntConstant(0));
-        for(int i = 0; i < ctx->exp().size(); i++){
-            ExpValue expValue = ctx->exp()[i]->accept(this);
-            IRValue *irValue = expValue.value;
+            var->type.array_dims.erase(var->type.array_dims.begin(), var->type.array_dims.begin() + 1);
+        }
+
+        ExpValue expValue = ctx->exp()[0]->accept(this);
+        IRValue *irValue = expValue.value;
+        if(expValue.is_left_value)
+            irValue = to_right_value(irValue);
+        offset.push_back(irValue);
+        cur_bb->push(new GetElementPtr(var, start_addr, offset));
+        start_addr = var;
+        //之后的GetElementPtr指令
+        for(int i = 1; i < ctx->exp().size(); i++){
+            var = cur_func->new_Var(start_addr->type);
+            var->type.is_const = false;//getelementptr后得到的变量一定不是常量
+            var->type.array_dims.erase(var->type.array_dims.begin(), var->type.array_dims.begin() + 1);
+            expValue = ctx->exp()[i]->accept(this);
+            irValue = expValue.value;
             if(expValue.is_left_value)
                 irValue = to_right_value(irValue);
+            offset.clear();
+            offset.push_back(ConstPool.getIntConstant(0));
             offset.push_back(irValue);
+            cur_bb->push(new GetElementPtr(var, start_addr, offset));
+            start_addr = var;
         }
-        cur_bb->push(new GetElementPtr(var, start_addr, offset));
         return ExpValue{var, true};//返回数组
+
+//        //方式二：一次GetElementPtr指令求得地址
+//        Var *var = cur_func->new_Var(start_addr->type);
+//        var->type.is_const = false;
+//        int minux_dims = ctx->exp().size() - (start_star - start_addr->type.star);
+//        var->type.array_dims.erase(var->type.array_dims.begin(), var->type.array_dims.begin() + minux_dims);
+//        vector<IRValue *> offset;
+//        if(start_star == start_addr->type.star)
+//            offset.push_back(ConstPool.getIntConstant(0));
+//        for(int i = 0; i < ctx->exp().size(); i++){
+//            ExpValue expValue = ctx->exp()[i]->accept(this);
+//            IRValue *irValue = expValue.value;
+//            if(expValue.is_left_value)
+//                irValue = to_right_value(irValue);
+//            offset.push_back(irValue);
+//        }
+//        cur_bb->push(new GetElementPtr(var, start_addr, offset));
+//        return ExpValue{var, true};//返回数组
     }
     else {
         return ExpValue{start_addr, true};//返回变量

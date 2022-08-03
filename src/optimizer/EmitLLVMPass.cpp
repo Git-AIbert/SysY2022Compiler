@@ -1,7 +1,7 @@
 #include "EmitLLVMPass.h"
 
 void EmitLLVMPass::run(CompileUnit &ir) {
-    if(filename == ""){
+    if(filename.empty()){
         cout << "=========================================================================\n";
         cout << ir << endl;
         cout << "=========================================================================\n";
