@@ -7,7 +7,6 @@ bool VarWriteInstrCmp::operator()(VarWriteInstr *A, VarWriteInstr *B) const {
 void GVNPass::runGVNOnBasicBlock(BB *bb, unordered_set<VarWriteInstr *, HashFunc, VarWriteInstrCmp> subExprs){
     for(auto it = bb->instrs.begin(); it != bb->instrs.end();){
         Instr *instr = *it;
-<<<<<<< HEAD
 //        if(auto store = dynamic_cast<StoreInstr *>(instr)){// store 会修改 load 的值，将 load 从公共子表达式中移除，这里修改的是全部别名
 //            Var *address = dynamic_cast<Var *>(store->address);
 //            Var *original = address->original;
@@ -26,14 +25,6 @@ void GVNPass::runGVNOnBasicBlock(BB *bb, unordered_set<VarWriteInstr *, HashFunc
             if(auto binaryOpration = dynamic_cast<BinaryOperation *>(varWriteInstr)){
                 if(auto replace = binaryOpration->constantFold()){
                     var->replaceAllUsesWith(replace);
-=======
-        if(auto varWriteInstr = dynamic_cast<VarWriteInstr *>(instr)){
-            Var *var = dynamic_cast<Var *>(varWriteInstr->left_value);// 指令定义的变量
-            //常量折叠
-            if(auto binaryOpration = dynamic_cast<BinaryOperation *>(varWriteInstr)){
-                if(auto replace = binaryOpration->constantFold()){
-                    var->replaceAllUsesWith(replace);//常量传播
->>>>>>> 3fc761bc45c82337c60b9e777a5bb6bccee36025
                     it = varWriteInstr->eraseFromParent();
                     continue;
                 }
@@ -45,7 +36,6 @@ void GVNPass::runGVNOnBasicBlock(BB *bb, unordered_set<VarWriteInstr *, HashFunc
                     continue;
                 }
             }
-<<<<<<< HEAD
             //公共子表达式删除
             if(auto call = dynamic_cast<Call *>(varWriteInstr)){
                 if(!call->func->onlyCal()){
@@ -94,8 +84,6 @@ void GVNPass::runGVNOnBasicBlock(BB *bb, unordered_set<VarWriteInstr *, HashFunc
 //                }
             }
 
-=======
->>>>>>> 3fc761bc45c82337c60b9e777a5bb6bccee36025
             if(!subExprs.insert(varWriteInstr).second){
                 IRValue *replace = (*subExprs.find(varWriteInstr))->left_value;
                 var->replaceAllUsesWith(replace);
@@ -127,11 +115,8 @@ void GVNPass::GVN(NormalFunc *func){
 }
 
 void GVNPass::run(CompileUnit &ir) {
-<<<<<<< HEAD
     AliasAnalasis(ir);
     FunctionAnalysis(ir);
-=======
->>>>>>> 3fc761bc45c82337c60b9e777a5bb6bccee36025
     for(auto func : ir.funcs){
         GVN(func);
         numberVar(func);

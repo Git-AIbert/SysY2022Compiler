@@ -310,6 +310,18 @@ namespace IR{
         os << ") #1";
     }
 
+    bool NormalFunc::onlyCal(){
+        for(int i = 0; i < writed_args.size(); i++){
+            if(writed_args[i])
+                return false;
+        }
+        if(!writedGlobalVars.empty())
+            return false;
+        if(callLibFunc)
+            return false;
+        return true;
+    }
+
     void NormalFunc::print(ostream &os) const {
         os << "define dso_local " << getReturnType() << " " << name << "(";
         for(int i = 0; i < args.size(); i++){
@@ -352,6 +364,11 @@ namespace IR{
         if(auto var = dynamic_cast<Var *>(address)) var->add_user(this);
     }
 
+    void StoreInstr::reUser(){
+        if(auto var = dynamic_cast<Var *>(value)) var->add_user(this);
+        if(auto var = dynamic_cast<Var *>(address)) var->add_user(this);
+    }
+
     void StoreInstr::replaceV1WithV2(IRValue *v1, IRValue *v2){
         value == v1 ? value = v2 : address = v2;
     }
@@ -377,6 +394,10 @@ namespace IR{
         if(auto var = dynamic_cast<Var *>(cond)) var->add_user(this);
     }
 
+    void Branch::reUser(){
+        if(auto var = dynamic_cast<Var *>(cond)) var->add_user(this);
+    }
+
     void Branch::replaceV1WithV2(IRValue *v1, IRValue *v2){
         cond = v2;
     }
@@ -386,7 +407,11 @@ namespace IR{
     }
 
     Return::Return(IRValue *value) : value(value){
-            if(auto var = dynamic_cast<Var *>(value)) var->add_user(this);
+        if(auto var = dynamic_cast<Var *>(value)) var->add_user(this);
+    }
+
+    void Return::reUser(){
+        if(auto var = dynamic_cast<Var *>(value)) var->add_user(this);
     }
 
     void Return::replaceV1WithV2(IRValue *v1, IRValue *v2){
@@ -457,6 +482,11 @@ namespace IR{
     }
 
     Load::Load(IRValue *left_value, IRValue *right_value) : VarWriteInstr(left_value), right_value(right_value){
+        if(left_value)
+            if(auto var = dynamic_cast<Var *>(right_value)) var->add_user(this);
+    }
+
+    void Load::reUser(){
         if(auto var = dynamic_cast<Var *>(right_value)) var->add_user(this);
     }
 
@@ -465,6 +495,11 @@ namespace IR{
     }
 
     bool Load::same(Instr *instr) const{
+        //需要保证该变量在两次load之间没有对该变量的修改操作（store，call的参数中有该变量的地址）
+//        if(auto load = dynamic_cast<Load *>(instr)){
+//            if(right_value == load->right_value)
+//                return true;
+//        }
         return false;
     }
 
@@ -477,6 +512,10 @@ namespace IR{
 
     UnaryOperation::UnaryOperation(IRValue *left_value, IRValue *right_value, UnaryOperator op):
     VarWriteInstr(left_value), right_value(right_value), op(op){
+        if(auto var = dynamic_cast<Var *>(right_value)) var->add_user(this);
+    }
+
+    void UnaryOperation::reUser(){
         if(auto var = dynamic_cast<Var *>(right_value)) var->add_user(this);
     }
 
@@ -516,6 +555,11 @@ namespace IR{
 
     BinaryOperation::BinaryOperation(IRValue *left_value, IRValue *lhs,  IRValue *rhs, BinaryOperator op):
     VarWriteInstr(left_value), lhs(lhs), rhs(rhs), op(op){
+        if(auto var = dynamic_cast<Var *>(lhs)) var->add_user(this);
+        if(auto var = dynamic_cast<Var *>(rhs)) var->add_user(this);
+    }
+
+    void BinaryOperation::reUser(){
         if(auto var = dynamic_cast<Var *>(lhs)) var->add_user(this);
         if(auto var = dynamic_cast<Var *>(rhs)) var->add_user(this);
     }
@@ -658,6 +702,13 @@ namespace IR{
                 var->add_user(this);
     }
 
+    void GetElementPtr::reUser(){
+        if(auto var = dynamic_cast<Var *>(start_addr)) var->add_user(this);
+        for(auto irValue : offset)
+            if(auto var = dynamic_cast<Var *>(irValue))
+                var->add_user(this);
+    }
+
     void GetElementPtr::replaceV1WithV2(IRValue *v1, IRValue *v2){
         if(start_addr == v1){
             start_addr = v2;
@@ -699,6 +750,12 @@ namespace IR{
                 var->add_user(this);
     }
 
+    void Call::reUser(){
+        for(auto irValue : args)
+            if(auto var = dynamic_cast<Var *>(irValue))
+                var->add_user(this);
+    }
+
     void Call::replaceV1WithV2(IRValue *v1, IRValue *v2){
         for(auto &irValue : args){
             if(irValue == v1) {
@@ -709,7 +766,16 @@ namespace IR{
     }
 
     bool Call::same(Instr *instr) const{
-        return false;
+        if(!dynamic_cast<Call *>(instr))
+            return false;
+        Call *call = dynamic_cast<Call *>(instr);
+        if(func != call->func)
+            return false;
+        for(int i = 0; i < args.size(); i++){
+            if(args[i] != call->args[i])
+                return false;
+        }
+        return true;
     }
 
     void Call::print(ostream &os) const {
@@ -722,6 +788,18 @@ namespace IR{
             os << *args[i];
         }
         os << ")";
+    }
+
+    void Phi::reUser(){
+        for(auto incoming : incomings){
+            if(auto var = dynamic_cast<Var *>(incoming.second))
+                var->add_user(this);
+        }
+    }
+
+    void Phi::add_incomingValue(BB *bb, IRValue *irValue){
+        incomings[bb] = irValue;
+        if(auto var = dynamic_cast<Var *>(irValue)) var->add_user(this);
     }
 
     void Phi::replaceV1WithV2(IRValue *v1, IRValue *v2) {

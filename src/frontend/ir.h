@@ -176,6 +176,8 @@ namespace IR{
         Instr *def = nullptr;//变量的定义指令，函数参数没有定义指令
         QList<Instr *> users;
         vector<IRValue *> init_value;
+        Var *original;
+        unordered_set<Var *> alias;
 
         Var(string name) : name(name), IRValue(true){}
         Var(string name, const Type &type) : name(name), type(type), IRValue(true){}
@@ -202,6 +204,8 @@ namespace IR{
     struct Instr : Printable{
         BB *parent;//指令所在的基本块
 
+        virtual void clearUser() = 0;
+        virtual void reUser() = 0;
         virtual void replaceV1WithV2(IRValue *v1, IRValue *v2) = 0;
         void switchUsed(IRValue *v1, IRValue *v2);
         void setParent(BB *pa){ parent = pa; }
@@ -265,6 +269,7 @@ namespace IR{
         Func(string name) : name(name){}
         Func(string name, ReturnType return_type, vector<Type> args_type) :
         name(name), return_type(return_type), args_type(args_type){}
+        virtual bool onlyCal() = 0;
     };
 
     struct LibFunc : Func{
@@ -272,6 +277,7 @@ namespace IR{
 
         LibFunc(string name, ReturnType return_type, vector<Type> args_type):
                 Func(name, return_type, args_type){}
+        bool onlyCal() override { return false; }
         void print(ostream &os) const override;
     };
 
@@ -279,7 +285,10 @@ namespace IR{
         vector<BB *> bbs;
         BB *entry;
         int max_id;
-        vector<IRValue *> args;
+        vector<Var *> args;//形参
+        vector<bool> writed_args;// 是否对参数进行了写入操作
+        unordered_set<Var *> writedGlobalVars;// 对哪些全局变量进行了写入操作
+        bool callLibFunc = false;// 是否调用了库函数
 
         NormalFunc(string name) : Func(name), max_id(0){}
         BB *getEntryBlock(){
@@ -312,6 +321,7 @@ namespace IR{
             args.push_back(var);
             return var;
         }
+        bool onlyCal() override;
         void print(ostream &os) const override;
     };
 
@@ -340,19 +350,24 @@ namespace IR{
     struct StoreInstr : Instr{
         IRValue *value;
         IRValue *address;
+
         StoreInstr(IRValue *value, IRValue *address);
+        void clearUser() override{}
+        void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void print(ostream &os) const override;
     };
 
     struct ControlInstr : Instr{
         virtual void replaceB1WithB2(BB *b1, BB *b2) = 0;
+        void clearUser() override{}
     };
 
     struct Jump : ControlInstr{
         BB *target;
 
         Jump(BB *target) : target(target){}
+        void reUser() override{}
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
         void replaceB1WithB2(BB *b1, BB *b2) override{ target = b2; }
         void print(ostream &os) const override;
@@ -363,6 +378,7 @@ namespace IR{
         BB *target1, *target0;
 
         Branch(IRValue *cond, BB *target1, BB *target0);
+        void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void replaceB1WithB2(BB *b1, BB *b2) override{ target1 == b1 ? target1 = b2 : target0 = b2; }
         void print(ostream &os) const override;
@@ -372,6 +388,7 @@ namespace IR{
         IRValue *value;
 
         Return(IRValue *value);
+        void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void replaceB1WithB2(BB *b1, BB *b2) override{}
         void print(ostream &os) const override;
@@ -382,11 +399,13 @@ namespace IR{
 
         VarWriteInstr(IRValue *left_value);
         ~VarWriteInstr(){ if(left_value) delete left_value; }
+        void clearUser(){ if(left_value) dynamic_cast<Var *>(left_value)->users.clear();}
         virtual bool same(Instr *instr) const = 0;
     };
 
     struct GloablDecl : VarWriteInstr{
         GloablDecl(IRValue *left_value) : VarWriteInstr(left_value){}
+        void reUser() override{}
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
         bool same(Instr *instr) const override;
         void print(ostream &os) const override;
@@ -394,6 +413,7 @@ namespace IR{
 
     struct Alloca : VarWriteInstr{
         Alloca(IRValue *left_value) : VarWriteInstr(left_value){}
+        void reUser() override{}
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
         bool same(Instr *instr) const override;
         void print(ostream &os) const override;
@@ -402,6 +422,7 @@ namespace IR{
     struct Load : VarWriteInstr{
         IRValue *right_value;
         Load(IRValue *left_value, IRValue *right_value);
+        void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
         void print(ostream &os) const override;
@@ -428,6 +449,7 @@ namespace IR{
         UnaryOperator op;
 
         UnaryOperation(IRValue *left_value, IRValue *right_value, UnaryOperator op);
+        void reUser() override;
         IRValue * constantFold();
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
@@ -477,6 +499,7 @@ namespace IR{
         BinaryOperator op;
 
         BinaryOperation(IRValue *left_value, IRValue *lhs,  IRValue *rhs, BinaryOperator op);
+        void reUser() override;
         IRValue * constantFold();
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
@@ -488,6 +511,7 @@ namespace IR{
         vector<IRValue *> offset;
 
         GetElementPtr(IRValue *left_value, IRValue *start_addr, vector<IRValue *> offset);
+        void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
         void print(ostream &os) const override;
@@ -498,6 +522,7 @@ namespace IR{
         vector<IRValue *> args;
 
         Call(IRValue *left_value, Func *func, vector<IRValue *> args);
+        void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
         void print(ostream &os) const override;
@@ -507,11 +532,8 @@ namespace IR{
         unordered_map<BB *, IRValue *> incomings;
 
         Phi(IRValue *left_value) : VarWriteInstr(left_value){}
-        void add_incomingValue(BB *bb, IRValue *irValue){
-            //uses.emplace_back(irValue, bb);
-            incomings[bb] = irValue;
-            if(auto var = dynamic_cast<Var *>(irValue)) var->add_user(this);
-        }
+        void reUser() override;
+        void add_incomingValue(BB *bb, IRValue *irValue);
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void replaceB1WithBs(BB *b1, unordered_set<BB *> bbs);
         bool same(Instr *instr) const override;

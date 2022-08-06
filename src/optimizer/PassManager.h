@@ -6,6 +6,7 @@
 #include "optimizer/EmitLLVMPass.h"
 #include "optimizer/BranchOptimizationPass.h"
 #include "optimizer/LICMPass.h"
+#include "optimizer/DcePass.h"
 
 
 class PassManager {
