@@ -62,9 +62,12 @@ struct QList{
     uint32_t size() const{
         return Ts.size();
     }
+<<<<<<< HEAD
 
     void clear(){
         Ts.clear();
         TMap.clear();
     }
+=======
+>>>>>>> 3fc761bc45c82337c60b9e777a5bb6bccee36025
 };

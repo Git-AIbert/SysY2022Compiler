@@ -125,23 +125,6 @@ void LoopInfo::computeLatchBlocks(){
     }
 }
 
-void LoopInfo::computeMemoryWriteInstrs(){
-    for(auto loop : allLoops){
-        loop->storeInstrs.clear();
-        loop->calls.clear();
-        for(auto bb : loop->blocks){
-            for(auto instr : bb->instrs){
-                if(auto store = dynamic_cast<StoreInstr *>(instr)){
-                    loop->storeInstrs.push_back(store);
-                }
-                if(auto call = dynamic_cast<Call *>(instr)){
-                    loop->calls.push_back(call);
-                }
-            }
-        }
-    }
-}
-
 void LoopInfo::computeLoopInfo(NormalFunc *func, unordered_map<BB *, unordered_set<BB *>> &domTree, unordered_map<BB *, unordered_set<BB *>> &domers){
     discoverAndMapSubloop(func->entry, domTree, domers);
     unordered_set<BB *> visited;
@@ -149,5 +132,4 @@ void LoopInfo::computeLoopInfo(NormalFunc *func, unordered_map<BB *, unordered_s
     computeAllLoops();
     computeExitingAndExitBlocks();
     computeLatchBlocks();
-    computeMemoryWriteInstrs();
 }

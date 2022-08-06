@@ -1,6 +1,7 @@
 #include "LICMPass.h"
 
 bool LICMPass::isInvariantValue(IRValue *irValue, Loop *loop){
+<<<<<<< HEAD
     if(auto var = dynamic_cast<Var *>(irValue)){
         if(var->type.star > 0){//内存变量，需要看循环内是否有对内存的写入
 //            for(auto alia : var->alias){//检查所有变量的别名
@@ -87,6 +88,19 @@ bool LICMPass::isInvariant(Instr *instr, Loop *loop){
         if(!isInvariantValue(unaryOperation->right_value, loop))
             return false;
         return true;
+=======
+    if(auto var = dynamic_cast<Var *>(irValue))
+        if(var->def)
+            if(loop->blocks.count(var->def->parent))
+                return false;
+    return true;
+}
+
+bool LICMPass::isInvariant(Instr *instr, Loop *loop){
+    if(auto unaryOperation = dynamic_cast<UnaryOperation *>(instr)){
+        if(!isInvariantValue(unaryOperation->right_value, loop))
+            return false;
+>>>>>>> 3fc761bc45c82337c60b9e777a5bb6bccee36025
     }
     if(auto binaryOpration = dynamic_cast<BinaryOperation *>(instr)){
         if(!isInvariantValue(binaryOpration->lhs, loop))
@@ -103,6 +117,7 @@ bool LICMPass::isInvariant(Instr *instr, Loop *loop){
                 return false;
         return true;
     }
+<<<<<<< HEAD
     if(auto call = dynamic_cast<Call *>(instr)){
         //需要保证该函数是纯计算的（不包含输入输出、对全局变量和参数的store）
         if(!call->func->onlyCal())
@@ -112,6 +127,8 @@ bool LICMPass::isInvariant(Instr *instr, Loop *loop){
                 return false;
         return true;
     }
+=======
+>>>>>>> 3fc761bc45c82337c60b9e777a5bb6bccee36025
 
     return false;
 }
@@ -132,7 +149,11 @@ void LICMPass::LICM(NormalFunc *func){
         Loop *loopForInvariant = nullptr;
         for(auto loop : loopInfo.allLoops){
             for(auto bb : loop->blocks){
+<<<<<<< HEAD
                 if(invariant)
+=======
+                if(invariant)//放到前面
+>>>>>>> 3fc761bc45c82337c60b9e777a5bb6bccee36025
                     break;
                 for(auto instr : bb->instrs){
                     if(isInvariant(instr, loop)){
@@ -178,9 +199,12 @@ void LICMPass::LICM(NormalFunc *func){
 }
 
 void LICMPass::run(CompileUnit &ir){
+<<<<<<< HEAD
     AliasAnalasis(ir);
     FunctionAnalysis(ir);
     UserAnalysis(ir);
+=======
+>>>>>>> 3fc761bc45c82337c60b9e777a5bb6bccee36025
     for(auto func : ir.funcs){
         LICM(func);
         numberVar(func);

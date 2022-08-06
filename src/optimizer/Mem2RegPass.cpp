@@ -55,26 +55,21 @@ void Mem2RegPass::RemoveFromAllocas(int &AllocaIdx) {
 }
 
 //只有单个store，将所有的load的值替换为store的值
-bool Mem2RegPass::rewriteSingleStoreAlloca(Alloca *alloca){
+void Mem2RegPass::rewriteSingleStoreAlloca(Alloca *alloca){
     StoreInstr *OnlyStore = info.OnlyStore;
 
     Var *var = dynamic_cast<Var *>(alloca->left_value);
     for(Instr *instr : var->users){
         if(instr == OnlyStore) continue;
         Load *load = dynamic_cast<Load *>(instr);
-
-        BB *load_bb = load->parent, *store_bb = OnlyStore->parent;
-        if(load_bb != store_bb && !domers[load_bb].count(store_bb))//如果二者在不同基本块，需要保证 load 指令能被 store 支配
-            return false;
-
         IRValue *storeValue = OnlyStore->value;
+
         Var *loadVar = dynamic_cast<Var *>(load->left_value);
         loadVar->replaceAllUsesWith(storeValue);
-        load->eraseFromParent();
+        load->eraseFromParent();//TODO:内存泄漏
     }
     info.OnlyStore->eraseFromParent();
     alloca->eraseFromParent();
-    return true;
 }
 
 void Mem2RegPass::promoteSingleBlockAlloca(Alloca *alloca){
@@ -169,7 +164,7 @@ void Mem2RegPass::RenamePass(NormalFunc *func){
         Var *var = dynamic_cast<Var *>(allocas[allocaNum]->left_value);
         Type::BasicType basicType = var->type.basic_type;
         if(basicType == Type::i32)
-            values[var] = ConstPool.getIntConstant(0);
+            values[var] = ConstPool.getIntConstant(0);//TODO:增加未定义值
         else
             values[var] = ConstPool.getFloatConstant(0);
     }
@@ -276,8 +271,6 @@ void Mem2RegPass::PromoteMem2Reg(NormalFunc *func){
 
     NumberReversePostorder(func, reversePostorder);
     CalculateIDom(func, reversePostorder, iDom);
-    CalculateDomTree(func, iDom, domTree);
-    CalculateDomers(func, domTree, domers);
     CalculateDF(func, iDom, df);
 
     phiToVarMap.clear();
@@ -293,10 +286,9 @@ void Mem2RegPass::PromoteMem2Reg(NormalFunc *func){
         info.AnalyzeAlloca(alloca);
 
         if(info.OnlyDef){
-            if(rewriteSingleStoreAlloca(alloca)){
-                RemoveFromAllocas(allocaNum);
-                continue;
-            }
+            rewriteSingleStoreAlloca(alloca);
+            RemoveFromAllocas(allocaNum);
+            continue;
         }
 
         if(info.OnlyUsedInOneBlock){
