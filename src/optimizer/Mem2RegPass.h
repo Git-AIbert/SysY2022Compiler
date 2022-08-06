@@ -36,6 +36,8 @@ class Mem2RegPass : Pass{
     vector<BB *> reversePostorder;
     unordered_map<BB *, BB *> iDom;
     unordered_map<BB *,vector<BB *>> df;
+    unordered_map<BB *, unordered_set<BB *>> domTree;
+    unordered_map<BB *, unordered_set<BB *>> domers;
     vector<Alloca *> allocas;
     unordered_map<Phi *, Var *> phiToVarMap;
 
@@ -45,7 +47,7 @@ class Mem2RegPass : Pass{
 
     bool isAllocaPromotable(Alloca *alloca);
     void RemoveFromAllocas(int &AllocaIdx);
-    void rewriteSingleStoreAlloca(Alloca *alloca);
+    bool rewriteSingleStoreAlloca(Alloca *alloca);
     void promoteSingleBlockAlloca(Alloca *alloca);
     void ComputeLiveInBlocks(Alloca *alloca);
     void insertPhi(NormalFunc *func, Alloca *alloca);
