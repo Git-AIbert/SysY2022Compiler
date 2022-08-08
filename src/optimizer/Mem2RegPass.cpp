@@ -59,7 +59,9 @@ bool Mem2RegPass::rewriteSingleStoreAlloca(Alloca *alloca){
     StoreInstr *OnlyStore = info.OnlyStore;
 
     Var *var = dynamic_cast<Var *>(alloca->left_value);
-    for(Instr *instr : var->users){
+    for(auto it = var->users.begin(); it != var->users.end(); ){
+        Instr *instr = *it;
+        ++it;
         if(instr == OnlyStore) continue;
         Load *load = dynamic_cast<Load *>(instr);
 
@@ -81,7 +83,7 @@ void Mem2RegPass::promoteSingleBlockAlloca(Alloca *alloca){
     Var *var = dynamic_cast<Var *>(alloca->left_value);
     IRValue *storeValue = nullptr;
 
-    for(Instr *instr : var->users){
+    for(Instr *instr : var->users){//这里要求user按照指令顺序
         if(StoreInstr *storeInstr = dynamic_cast<StoreInstr *>(instr)){
             storeValue = storeInstr->value;
             storeInstr->eraseFromParent();
@@ -315,6 +317,7 @@ void Mem2RegPass::PromoteMem2Reg(NormalFunc *func){
 }
 
 void Mem2RegPass::run(CompileUnit &ir) {
+    UserAnalysis(ir);
     for(auto func : ir.funcs){
         PromoteMem2Reg(func);
     }

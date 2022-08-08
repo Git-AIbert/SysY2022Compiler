@@ -400,6 +400,14 @@ antlrcpp::Any ASTVisitor::visitUninitVarDef(SysYParser::UninitVarDefContext *ctx
         Var *var = cur_func->new_Var(type);
         cur_bb->push(new Alloca(var));
         cur_local_table->register_var(name, var);
+        if(!type.isArray()){//TODO:如果不使用优化，应该将该store指令删除
+            if(type.isI32()){
+                cur_bb->push(new StoreInstr(ConstPool.getIntConstant(0), var));
+            }
+            if(type.isFloat()){
+                cur_bb->push(new StoreInstr(ConstPool.getFloatConstant(0), var));
+            }
+        }
     } else{//全局变量
         Var *var = new Var("@" + name, type);
         ir.global_BB.push(new GloablDecl(var));

@@ -288,6 +288,9 @@ namespace IR{
         vector<Var *> args;//形参
         vector<bool> writed_args;// 是否对参数进行了写入操作
         unordered_set<Var *> writedGlobalVars;// 对哪些全局变量进行了写入操作
+        unordered_set<Var *> usedGlobalVars;
+        unordered_set<Var *> directWritedGlobalVars;
+        unordered_set<Var *> directUsedGlobalVars;
         bool callLibFunc = false;// 是否调用了库函数
 
         NormalFunc(string name) : Func(name), max_id(0){}
@@ -500,7 +503,8 @@ namespace IR{
 
         BinaryOperation(IRValue *left_value, IRValue *lhs,  IRValue *rhs, BinaryOperator op);
         void reUser() override;
-        IRValue * constantFold();
+        IRValue *constantFold();
+        void constantPropagation();
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
         void print(ostream &os) const override;

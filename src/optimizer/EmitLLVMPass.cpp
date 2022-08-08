@@ -6,7 +6,7 @@ void EmitLLVMPass::run(CompileUnit &ir) {
         cout << ir << endl;
         cout << "=========================================================================\n";
     } else{
-        ofstream outfile("/Users/ceshi/Desktop/" + filename);
+        ofstream outfile(filename);
         outfile << ir << std::endl;
         outfile.close();
     }

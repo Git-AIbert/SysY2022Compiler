@@ -7,6 +7,7 @@
 #include "optimizer/BranchOptimizationPass.h"
 #include "optimizer/LICMPass.h"
 #include "optimizer/DcePass.h"
+#include "optimizer/GlobalVariableLocalizePass.h"
 
 
 class PassManager {

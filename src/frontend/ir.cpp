@@ -251,12 +251,9 @@ namespace IR{
     void Var::replaceAllUsesWith(IRValue *irValue) {
         for(list<Instr *>::const_iterator it = users.begin(); it != users.end() ;){
             Instr *user = *it;
+            ++it;//提前找到下一个迭代器位置
             user->replaceV1WithV2(this, irValue);
-            //维护使用者列表
-            it = delete_user(user);
-            if(auto var = dynamic_cast<Var *>(irValue)){
-                var->add_user(user);
-            }
+            //修改为由replaceV1WithV2维护使用者列表
         }
     }
 
@@ -371,6 +368,8 @@ namespace IR{
 
     void StoreInstr::replaceV1WithV2(IRValue *v1, IRValue *v2){
         value == v1 ? value = v2 : address = v2;
+        if(auto var = dynamic_cast<Var *>(v1)) var->delete_user(this);
+        if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
     }
 
     void StoreInstr::print(ostream &os) const {
@@ -400,6 +399,8 @@ namespace IR{
 
     void Branch::replaceV1WithV2(IRValue *v1, IRValue *v2){
         cond = v2;
+        if(auto var = dynamic_cast<Var *>(v1)) var->delete_user(this);
+        if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
     }
 
     void Branch::print(ostream &os) const {
@@ -416,6 +417,8 @@ namespace IR{
 
     void Return::replaceV1WithV2(IRValue *v1, IRValue *v2){
         value = v2;
+        if(auto var = dynamic_cast<Var *>(v1)) var->delete_user(this);
+        if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
     }
 
     void Return::print(ostream &os) const {
@@ -492,6 +495,8 @@ namespace IR{
 
     void Load::replaceV1WithV2(IRValue *v1, IRValue *v2){
         right_value = v2;
+        if(auto var = dynamic_cast<Var *>(v1)) var->delete_user(this);
+        if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
     }
 
     bool Load::same(Instr *instr) const{
@@ -537,6 +542,8 @@ namespace IR{
 
     void UnaryOperation::replaceV1WithV2(IRValue *v1, IRValue *v2){
         right_value = v2;
+        if(auto var = dynamic_cast<Var *>(v1)) var->delete_user(this);
+        if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
     }
 
     bool UnaryOperation::same(Instr *instr) const{
@@ -626,8 +633,459 @@ namespace IR{
         return nullptr;
     }
 
+    void BinaryOperation::constantPropagation() {
+        if(lhs->isVar() && rhs->isConstant()){
+            Var *var = dynamic_cast<Var *>(lhs);
+            Constant *constant = dynamic_cast<Constant *>(rhs);
+
+            if(auto var_def = dynamic_cast<BinaryOperation *>(var->def)){
+                if(var_def->lhs->isVar() && var_def->rhs->isConstant()){
+                    Var *var_def_var = dynamic_cast<Var *>(var_def->lhs);
+                    Constant *var_def_constant = dynamic_cast<Constant *>(var_def->rhs);
+                    
+                    bool canProp = false;
+                    switch (op.type) {
+                        case BinaryOperator::ADD:
+                            if(var_def->op.type == BinaryOperator::ADD){
+                                canProp = true;
+                                rhs = add(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::SUB){
+                                canProp = true;
+                                rhs = sub(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::SUB:
+                            if(var_def->op.type == BinaryOperator::ADD){
+                                canProp = true;
+                                rhs = sub(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::SUB){
+                                canProp = true;
+                                rhs = add(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::MUL:
+                            if(var_def->op.type == BinaryOperator::MUL){
+                                canProp = true;
+                                rhs = mul(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::DIV){
+                                canProp = true;
+                                Constant *temp = div(constant, var_def_constant);
+                                if(!temp->is0()){
+                                    rhs = temp;
+                                } else{// a*(5/10) ==> a/(10/5)
+                                    var->delete_user(this);
+                                    var_def_var->add_user(this);
+                                    lhs = var_def_var;
+                                    rhs = div(var_def_constant, constant);
+                                    op.type = BinaryOperator::DIV;
+                                    return;
+                                }
+                            }
+                            break;
+                        case BinaryOperator::DIV:
+                            if(var_def->op.type == BinaryOperator::MUL){
+                                canProp = true;
+                                Constant *temp = div(constant, var_def_constant);
+                                if(!temp->is0()){
+                                    rhs = temp;
+                                } else{// a/(5/10) ==> a*(10/5)
+                                    var->delete_user(this);
+                                    var_def_var->add_user(this);
+                                    lhs = var_def_var;
+                                    rhs = div(var_def_constant, constant);
+                                    op.type = BinaryOperator::MUL;
+                                    return;
+                                }
+                            }
+                            if(var_def->op.type == BinaryOperator::DIV){
+                                canProp = true;
+                                rhs = mul(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::FADD:
+                            if(var_def->op.type == BinaryOperator::FADD){
+                                canProp = true;
+                                rhs = add(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::FSUB){
+                                canProp = true;
+                                rhs = sub(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::FSUB:
+                            if(var_def->op.type == BinaryOperator::FADD){
+                                canProp = true;
+                                rhs = sub(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::FSUB){
+                                canProp = true;
+                                rhs = add(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::FMUL:
+                            if(var_def->op.type == BinaryOperator::FMUL){
+                                canProp = true;
+                                rhs = mul(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::FDIV){
+                                canProp = true;
+                                rhs = div(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::FDIV:
+                            if(var_def->op.type == BinaryOperator::FMUL){
+                                canProp = true;
+                                rhs = div(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::FDIV){
+                                canProp = true;
+                                rhs = mul(constant, var_def_constant);
+                            }
+                            break;
+                        default:
+                            break;
+                    }
+                    if(canProp){
+                        var->delete_user(this);
+                        var_def_var->add_user(this);
+                        lhs = var_def_var;
+                    }
+                    return;
+                }
+                if(var_def->lhs->isConstant() && var_def->rhs->isVar()){
+                    Constant *var_def_constant = dynamic_cast<Constant *>(var_def->lhs);
+                    Var *var_def_var = dynamic_cast<Var *>(var_def->rhs);
+
+                    bool canProp = false;
+                    switch (op.type) {
+                        case BinaryOperator::ADD:
+                            if(var_def->op.type == BinaryOperator::ADD){
+                                canProp = true;
+                                lhs = add(var_def_constant, constant);
+                                op.type = BinaryOperator::ADD;
+                            }
+                            if(var_def->op.type == BinaryOperator::SUB){
+                                canProp = true;
+                                lhs = add(var_def_constant, constant);
+                                op.type = BinaryOperator::SUB;
+                            }
+                            break;
+                        case BinaryOperator::SUB:
+                            if(var_def->op.type == BinaryOperator::ADD){
+                                canProp = true;
+                                lhs = sub(var_def_constant, constant);
+                                op.type = BinaryOperator::ADD;
+                            }
+                            if(var_def->op.type == BinaryOperator::SUB){
+                                canProp = true;
+                                lhs = sub(var_def_constant, constant);
+                                op.type = BinaryOperator::SUB;
+                            }
+                            break;
+                        case BinaryOperator::MUL:
+                            if(var_def->op.type == BinaryOperator::MUL){
+                                canProp = true;
+                                lhs = mul(var_def_constant, constant);
+                                op.type = BinaryOperator::MUL;
+                            }
+                            if(var_def->op.type == BinaryOperator::DIV){
+                                canProp = true;
+                                lhs = mul(var_def_constant, constant);
+                                op.type = BinaryOperator::DIV;
+                            }
+                            break;
+                        case BinaryOperator::DIV:
+                            if(var_def->op.type == BinaryOperator::MUL){
+                                canProp = true;
+                                Constant *temp = div(var_def_constant, constant);
+                                if(!temp->is0()){
+                                    lhs = temp;
+                                    op.type = BinaryOperator::MUL;
+                                } else{// (5/10)*a ==> a/(10/5)
+                                    var->delete_user(this);
+                                    var_def_var->add_user(this);
+                                    lhs = var_def_var;
+                                    rhs = div(constant, var_def_constant);
+                                    return;
+                                }
+                            }
+                            if(var_def->op.type == BinaryOperator::DIV){
+                                canProp = true;
+                                Constant *temp = div(var_def_constant, constant);
+                                if(!temp->is0()){
+                                    lhs = temp;
+                                    op.type = BinaryOperator::DIV;
+                                } else{// (5/10)/a 无法进行常量传播
+                                    return;
+                                }
+                            }
+                            break;
+                        case BinaryOperator::FADD:
+                            if(var_def->op.type == BinaryOperator::FADD){
+                                canProp = true;
+                                lhs = add(var_def_constant, constant);
+                                op.type = BinaryOperator::FADD;
+                            }
+                            if(var_def->op.type == BinaryOperator::FSUB){
+                                canProp = true;
+                                lhs = add(var_def_constant, constant);
+                                op.type = BinaryOperator::FSUB;
+                            }
+                            break;
+                        case BinaryOperator::FSUB:
+                            if(var_def->op.type == BinaryOperator::FADD){
+                                canProp = true;
+                                lhs = sub(var_def_constant, constant);
+                                op.type = BinaryOperator::FADD;
+                            }
+                            if(var_def->op.type == BinaryOperator::FSUB){
+                                canProp = true;
+                                lhs = sub(var_def_constant, constant);
+                                op.type = BinaryOperator::FSUB;
+                            }
+                            break;
+                        case BinaryOperator::FMUL:
+                            if(var_def->op.type == BinaryOperator::FMUL){
+                                canProp = true;
+                                lhs = mul(var_def_constant, constant);
+                                op.type = BinaryOperator::FMUL;
+                            }
+                            if(var_def->op.type == BinaryOperator::FDIV){
+                                canProp = true;
+                                lhs = mul(var_def_constant, constant);
+                                op.type = BinaryOperator::FDIV;
+                            }
+                            break;
+                        case BinaryOperator::FDIV:
+                            if(var_def->op.type == BinaryOperator::FMUL){
+                                canProp = true;
+                                lhs = div(var_def_constant, constant);
+                                op.type = BinaryOperator::FMUL;
+                            }
+                            if(var_def->op.type == BinaryOperator::FDIV){
+                                canProp = true;
+                                lhs = div(var_def_constant, constant);
+                                op.type = BinaryOperator::FDIV;
+                            }
+                            break;
+                        default:
+                            break;
+                    }
+                    if(canProp){
+                        var->delete_user(this);
+                        var_def_var->add_user(this);
+                        rhs = var_def_var;
+                    }
+                    return;
+                }
+            }
+        }
+        
+        if(lhs->isConstant() && rhs->isVar()){
+            Constant *constant = dynamic_cast<Constant *>(lhs);
+            Var *var = dynamic_cast<Var *>(rhs);
+
+            if(auto var_def = dynamic_cast<BinaryOperation *>(var->def)){
+                if(var_def->lhs->isVar() && var_def->rhs->isConstant()){
+                    Var *var_def_var = dynamic_cast<Var *>(var_def->lhs);
+                    Constant *var_def_constant = dynamic_cast<Constant *>(var_def->rhs);
+
+                    bool canProp = false;
+                    switch (op.type) {
+                        case BinaryOperator::ADD:
+                            if(var_def->op.type == BinaryOperator::ADD){
+                                canProp = true;
+                                lhs = add(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::SUB){
+                                canProp = true;
+                                lhs = sub(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::SUB:
+                            if(var_def->op.type == BinaryOperator::ADD){
+                                canProp = true;
+                                lhs = sub(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::SUB){
+                                canProp = true;
+                                lhs = add(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::MUL:
+                            if(var_def->op.type == BinaryOperator::MUL){
+                                canProp = true;
+                                lhs = mul(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::DIV){
+                                canProp = true;
+                                Constant *temp = div(constant, var_def_constant);
+                                if(!temp->is0()){
+                                    lhs = temp;
+                                } else{// (5/10)*a ==> a/(10/5)
+                                    var->delete_user(this);
+                                    var_def_var->add_user(this);
+                                    lhs = var_def_var;
+                                    rhs = div(var_def_constant, constant);
+                                    op.type = BinaryOperator::DIV;
+                                    return;
+                                }
+                            }
+                            break;
+                        case BinaryOperator::DIV:
+                            if(var_def->op.type == BinaryOperator::MUL){
+                                canProp = true;
+                                Constant *temp = div(constant, var_def_constant);
+                                if(!temp->is0()){
+                                    lhs = temp;
+                                } else{// 5/10/a
+                                    return;
+                                }
+                            }
+                            if(var_def->op.type == BinaryOperator::DIV){
+                                canProp = true;
+                                lhs = mul(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::FADD:
+                            if(var_def->op.type == BinaryOperator::FADD){
+                                canProp = true;
+                                lhs = add(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::FSUB){
+                                canProp = true;
+                                lhs = sub(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::FSUB:
+                            if(var_def->op.type == BinaryOperator::FADD){
+                                canProp = true;
+                                lhs = sub(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::FSUB){
+                                canProp = true;
+                                lhs = add(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::FMUL:
+                            if(var_def->op.type == BinaryOperator::FMUL){
+                                canProp = true;
+                                lhs = mul(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::FDIV){
+                                canProp = true;
+                                lhs = div(constant, var_def_constant);
+                            }
+                            break;
+                        case BinaryOperator::FDIV:
+                            if(var_def->op.type == BinaryOperator::FMUL){
+                                canProp = true;
+                                lhs = div(constant, var_def_constant);
+                            }
+                            if(var_def->op.type == BinaryOperator::FDIV){
+                                canProp = true;
+                                lhs = mul(constant, var_def_constant);
+                            }
+                            break;
+                        default:
+                            break;
+                    }
+                    if(canProp){
+                        var->delete_user(this);
+                        var_def_var->add_user(this);
+                        rhs = var_def_var;
+                    }
+                    return;
+                }
+                if(var_def->lhs->isConstant() && var_def->rhs->isVar()){
+                    Constant *var_def_constant = dynamic_cast<Constant *>(var_def->lhs);
+                    Var *var_def_var = dynamic_cast<Var *>(var_def->rhs);
+
+                    bool canProp = false;
+                    switch (op.type) {
+                        case BinaryOperator::ADD:
+                            if(var_def->op.type == BinaryOperator::ADD){
+                                canProp = true;
+                                lhs = add(constant, var_def_constant);
+                                op.type = BinaryOperator::ADD;
+                            }
+                            if(var_def->op.type == BinaryOperator::SUB){
+                                canProp = true;
+                                lhs = add(constant, var_def_constant);
+                                op.type = BinaryOperator::SUB;
+                            }
+                            break;
+                        case BinaryOperator::SUB:
+                            if(var_def->op.type == BinaryOperator::ADD){
+                                canProp = true;
+                                lhs = sub(constant, var_def_constant);
+                                op.type = BinaryOperator::SUB;
+                            }
+                            if(var_def->op.type == BinaryOperator::SUB){
+                                canProp = true;
+                                lhs = sub(constant, var_def_constant);
+                                op.type = BinaryOperator::ADD;
+                            }
+                            break;
+                        case BinaryOperator::MUL:
+                            if(var_def->op.type == BinaryOperator::MUL){
+                                canProp = true;
+                                lhs = mul(constant, var_def_constant);
+                                op.type = BinaryOperator::MUL;
+                            }
+                            if(var_def->op.type == BinaryOperator::DIV){
+                                canProp = true;
+                                lhs = mul(constant, var_def_constant);
+                                op.type = BinaryOperator::DIV;
+                            }
+                            break;
+                        case BinaryOperator::DIV:
+                            if(var_def->op.type == BinaryOperator::MUL){
+                                canProp = true;
+                                Constant *temp = div(constant, var_def_constant);
+                                if(!temp->is0()){
+                                    lhs = temp;
+                                    op.type = BinaryOperator::DIV;
+                                } else{// 5/10/a
+                                    return;
+                                }
+                            }
+                            if(var_def->op.type == BinaryOperator::DIV){
+                                canProp = true;
+                                Constant *temp = div(constant, var_def_constant);
+                                if(!temp->is0()){
+                                    lhs = temp;
+                                    op.type = BinaryOperator::MUL;
+                                } else{// (5/10)*a ==> a/(10/5)
+                                    var->delete_user(this);
+                                    var_def_var->add_user(this);
+                                    lhs = var_def_var;
+                                    rhs = div(var_def_constant, constant);
+                                    return;
+                                }
+                            }
+                            break;
+                        default:
+                            break;
+                    }
+                    if(canProp){
+                        var->delete_user(this);
+                        var_def_var->add_user(this);
+                        rhs = var_def_var;
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
     void BinaryOperation::replaceV1WithV2(IRValue *v1, IRValue *v2){
         lhs == v1 ? lhs = v2 : rhs = v2;
+        if(auto var = dynamic_cast<Var *>(v1)) var->delete_user(this);
+        if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
     }
 
     bool BinaryOperation::same(Instr *instr) const{
@@ -714,11 +1172,14 @@ namespace IR{
             start_addr = v2;
             return;
         }
-        for(auto &irValue : offset)
+        for(auto &irValue : offset){
             if(irValue == v1) {
                 irValue = v2;
+                if(auto var = dynamic_cast<Var *>(v1)) var->delete_user(this);
+                if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
                 return;
             }
+        }
     }
 
     bool GetElementPtr::same(Instr *instr) const{
@@ -760,6 +1221,8 @@ namespace IR{
         for(auto &irValue : args){
             if(irValue == v1) {
                 irValue = v2;
+                if(auto var = dynamic_cast<Var *>(v1)) var->delete_user(this);
+                if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
                 return;
             }
         }
@@ -806,6 +1269,8 @@ namespace IR{
         for(auto &incoming : incomings){
             if(incoming.second == v1) {
                 incoming.second = v2;
+                if(auto var = dynamic_cast<Var *>(v1)) var->delete_user(this);
+                if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
                 return;
             }
         }

@@ -25,6 +25,8 @@ void DcePass::Dce(BB *bb){
 
 void DcePass::run(CompileUnit &ir){
     UserAnalysis(ir);
+    AliasAnalasis(ir);
+    FunctionAnalysis(ir);
     Dce(&ir.global_BB);
     for(auto func : ir.funcs){
         for(auto bb : func->bbs){

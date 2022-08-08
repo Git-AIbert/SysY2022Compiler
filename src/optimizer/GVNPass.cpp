@@ -21,13 +21,15 @@ void GVNPass::runGVNOnBasicBlock(BB *bb, unordered_set<VarWriteInstr *, HashFunc
 
         if(auto varWriteInstr = dynamic_cast<VarWriteInstr *>(instr)){
             Var *var = dynamic_cast<Var *>(varWriteInstr->left_value);// 指令定义的变量
-            //常量传播
             if(auto binaryOpration = dynamic_cast<BinaryOperation *>(varWriteInstr)){
+                //常量折叠
                 if(auto replace = binaryOpration->constantFold()){
                     var->replaceAllUsesWith(replace);
                     it = varWriteInstr->eraseFromParent();
                     continue;
                 }
+                //常量传播
+                binaryOpration->constantPropagation();
             }
             if(auto unaryOperation = dynamic_cast<UnaryOperation *>(varWriteInstr)){
                 if(auto replace = unaryOperation->constantFold()){
