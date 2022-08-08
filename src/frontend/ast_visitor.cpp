@@ -1,4 +1,4 @@
-#include "frontend/ast_visitor.hpp"
+#include "frontend/ast_visitor.h"
 #include "frontend/ir.h"
 
 #include <variant>
