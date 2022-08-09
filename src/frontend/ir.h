@@ -208,6 +208,7 @@ namespace IR{
         virtual void reUser() = 0;
         virtual void replaceV1WithV2(IRValue *v1, IRValue *v2) = 0;
         void switchUsed(IRValue *v1, IRValue *v2);
+        virtual bool useVar(Var *var) const = 0;
         void setParent(BB *pa){ parent = pa; }
         BB *getParent(){ return parent; }
         std::__list_const_iterator<Instr *, void *> eraseFromParent();
@@ -358,6 +359,7 @@ namespace IR{
         void clearUser() override{}
         void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
+        bool useVar(Var *var) const override;
         void print(ostream &os) const override;
     };
 
@@ -373,6 +375,7 @@ namespace IR{
         void reUser() override{}
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
         void replaceB1WithB2(BB *b1, BB *b2) override{ target = b2; }
+        bool useVar(Var *var) const override{ return false; }
         void print(ostream &os) const override;
     };
 
@@ -384,6 +387,7 @@ namespace IR{
         void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void replaceB1WithB2(BB *b1, BB *b2) override{ target1 == b1 ? target1 = b2 : target0 = b2; }
+        bool useVar(Var *var) const override{ return cond == var; }
         void print(ostream &os) const override;
     };
 
@@ -394,6 +398,7 @@ namespace IR{
         void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void replaceB1WithB2(BB *b1, BB *b2) override{}
+        bool useVar(Var *var) const override{ return value == var; }
         void print(ostream &os) const override;
     };
 
@@ -411,6 +416,7 @@ namespace IR{
         void reUser() override{}
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
         bool same(Instr *instr) const override;
+        bool useVar(Var *var) const override{ return false; }
         void print(ostream &os) const override;
     };
 
@@ -419,6 +425,7 @@ namespace IR{
         void reUser() override{}
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override{}
         bool same(Instr *instr) const override;
+        bool useVar(Var *var) const override{ return false; }
         void print(ostream &os) const override;
     };
 
@@ -428,6 +435,8 @@ namespace IR{
         void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
+        bool same_lvn(Instr *instr) const;//只在局部值编号时使用
+        bool useVar(Var *var) const override{ return right_value == var; }
         void print(ostream &os) const override;
     };
 
@@ -456,6 +465,7 @@ namespace IR{
         IRValue * constantFold();
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
+        bool useVar(Var *var) const override{ return right_value == var; }
         void print(ostream &os) const override;
     };
 
@@ -507,6 +517,7 @@ namespace IR{
         void constantPropagation();
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
+        bool useVar(Var *var) const override;
         void print(ostream &os) const override;
     };
 
@@ -518,6 +529,7 @@ namespace IR{
         void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
+        bool useVar(Var *var) const override;
         void print(ostream &os) const override;
     };
 
@@ -529,6 +541,7 @@ namespace IR{
         void reUser() override;
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         bool same(Instr *instr) const override;
+        bool useVar(Var *var) const override;
         void print(ostream &os) const override;
     };
 
@@ -541,6 +554,7 @@ namespace IR{
         void replaceV1WithV2(IRValue *v1, IRValue *v2) override;
         void replaceB1WithBs(BB *b1, unordered_set<BB *> bbs);
         bool same(Instr *instr) const override;
+        bool useVar(Var *var) const override;
         void print(ostream &os) const override;
     };
 }

@@ -8,16 +8,9 @@
 using namespace IR;
 
 
-class HashFunc {
-public:
-    int operator()(const VarWriteInstr *A) const {
-        return 0;
-    }
-};
-
 class VarWriteInstrCmp {
 public:
-    bool operator()(VarWriteInstr *A, VarWriteInstr *B) const;
+    bool operator()(VarWriteInstr *A, VarWriteInstr *B) const{ return A->same(B); }
 };
 
 class GVNPass : Pass{

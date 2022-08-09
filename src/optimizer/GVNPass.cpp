@@ -1,9 +1,5 @@
 #include "optimizer/GVNPass.h"
 
-bool VarWriteInstrCmp::operator()(VarWriteInstr *A, VarWriteInstr *B) const {
-    return A->same(B);
-}
-
 void GVNPass::runGVNOnBasicBlock(BB *bb, unordered_set<VarWriteInstr *, HashFunc, VarWriteInstrCmp> subExprs){
     for(auto it = bb->instrs.begin(); it != bb->instrs.end();){
         Instr *instr = *it;

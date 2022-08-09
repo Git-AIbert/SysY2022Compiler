@@ -43,6 +43,8 @@ int main(int argc, const char * argv[]) {
     //中间代码优化
     PassManager passManager(ir);
     passManager.runIRPasses();
+
+    cout << ir << endl;
     
     return 0;
 }

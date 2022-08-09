@@ -24,3 +24,10 @@ void CalculateDomers(NormalFunc *func, unordered_map<BB *, unordered_set<BB *>> 
 void AliasAnalasis(CompileUnit &ir);
 void FunctionAnalysis(CompileUnit &ir);
 void UserAnalysis(CompileUnit &ir);
+
+class HashFunc {
+public:
+    int operator()(const VarWriteInstr *A) const {
+        return 0;
+    }
+};

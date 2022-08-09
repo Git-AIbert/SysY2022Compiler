@@ -372,6 +372,12 @@ namespace IR{
         if(auto var = dynamic_cast<Var *>(v2)) var->add_user(this);
     }
 
+    bool StoreInstr::useVar(Var *var) const {
+        if(value == var) return true;
+        if(address == var) return true;
+        return false;
+    }
+
     void StoreInstr::print(ostream &os) const {
         os << "store ";
         if(value->isVar()){
@@ -505,6 +511,15 @@ namespace IR{
 //            if(right_value == load->right_value)
 //                return true;
 //        }
+        return false;
+    }
+
+    bool Load::same_lvn(Instr *instr) const{
+        //需要保证该变量在两次load之间没有对该变量的修改操作（store，call的参数中有该变量的地址）
+        if(auto load = dynamic_cast<Load *>(instr)){
+            if(right_value == load->right_value)
+                return true;
+        }
         return false;
     }
 
@@ -1148,6 +1163,12 @@ namespace IR{
         return false;
     }
 
+    bool BinaryOperation::useVar(Var *var) const {
+        if(lhs == var) return true;
+        if(rhs == var) return true;
+        return false;
+    }
+
     void BinaryOperation::print(ostream &os) const {
         os << left_value->getValue() << " = " << op << " " << *lhs << ", " << rhs->getValue();
     }
@@ -1180,6 +1201,15 @@ namespace IR{
                 return;
             }
         }
+    }
+
+    bool GetElementPtr::useVar(Var *var) const {
+        if(start_addr == var) return true;
+        for(auto off : offset){
+            if(off == var)
+                return true;
+        }
+        return false;
     }
 
     bool GetElementPtr::same(Instr *instr) const{
@@ -1226,6 +1256,14 @@ namespace IR{
                 return;
             }
         }
+    }
+
+    bool Call::useVar(Var *var) const {
+        for(auto arg : args){
+            if(arg == var)
+                return true;
+        }
+        return false;
     }
 
     bool Call::same(Instr *instr) const{
@@ -1294,6 +1332,14 @@ namespace IR{
                 if(phi->incomings[incoming.first] != incoming.second)
                     return false;
             }
+        }
+        return false;
+    }
+
+    bool Phi::useVar(Var *var) const {
+        for(auto incoming : incomings){
+            if(incoming.second == var)
+                return true;
         }
         return false;
     }
