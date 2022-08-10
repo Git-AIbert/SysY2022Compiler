@@ -138,5 +138,145 @@ void CalculateDomers(NormalFunc *func, unordered_map<BB *, unordered_set<BB *>> 
     dfs_compute_domers(func->entry, {}, domTree, domers);
 }
 
+void AliasAnalasis(CompileUnit &ir){
+    for(auto instr : ir.global_BB.instrs){
+        if(auto gloablDecl = dynamic_cast<GloablDecl *>(instr)){
+            Var *globalVar = dynamic_cast<Var *>(gloablDecl->left_value);
+            globalVar->alias.clear();
+            globalVar->original = globalVar;
+            globalVar->alias.insert(globalVar);
+        }
+    }
+
+    for(auto func : ir.funcs){
+        for(auto arg : func->args){
+            arg->alias.clear();
+            arg->original = arg;
+            arg->alias.insert(arg);
+        }
+        for(auto bb : func->bbs){
+            for(auto instr : bb->instrs){
+                if(auto alloca = dynamic_cast<Alloca *>(instr)){
+                    Var *var = dynamic_cast<Var *>(alloca->left_value);
+                    var->alias.clear();
+                    var->original = var;
+                    var->alias.insert(var);
+                }
+                if(auto load = dynamic_cast<Load *>(instr)){
+                    Var *var = dynamic_cast<Var *>(load->left_value);
+                    if(var->type.star){
+                        var->alias.clear();
+                        var->original = var;
+                        var->alias.insert(var);
+                    }
+                }
+                if(auto getElementPtr = dynamic_cast<GetElementPtr *>(instr)){
+                    Var *var = dynamic_cast<Var *>(getElementPtr->left_value);
+                    Var *addr = dynamic_cast<Var *>(getElementPtr->start_addr);
+                    var->alias.clear();
+                    var->original = addr->original;
+                    var->original->alias.insert(var);
+                }
+            }
+        }
+    }
+}
+
+void visitFunc(NormalFunc *func, unordered_set<Func *> &visited){
+    if(!visited.count(func)){
+        visited.insert(func);
+        for(int i = 0; i < func->args.size(); i++){//初始化所有的参数都未被写入
+            func->writed_args.push_back(false);
+        }
+        for(auto bb : func->bbs){
+            for(auto instr : bb->instrs){
+                if(auto load = dynamic_cast<Load *>(instr)){
+                    Var *addr = dynamic_cast<Var *>(load->right_value);
+                    Var *original = addr->original;
+                    if(original->name[0] == '@'){//全局变量
+                        func->directUsedGlobalVars.insert(original);
+                        func->usedGlobalVars.insert(original);
+                    }
+                }
+                if(auto store = dynamic_cast<StoreInstr *>(instr)){
+                    Var *var = dynamic_cast<Var *>(store->address);
+                    Var *original = var->original;//变量原名
+                    if(original->name[0] == '@'){//全局变量
+                        func->directWritedGlobalVars.insert(original);
+                        func->directUsedGlobalVars.insert(original);
+                        func->usedGlobalVars.insert(original);
+                        func->writedGlobalVars.insert(original);
+                    }
+                    if(original->def == nullptr){//参数
+                        for(int i = 0; i < func->args.size(); i++){
+                            if(func->args[i] == original){
+                                func->writed_args[i] = true;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if(auto call = dynamic_cast<Call *>(instr)){
+                    if(auto libFunc = dynamic_cast<LibFunc *>(call->func))
+                        func->callLibFunc = true;
+                    if(auto normalFunc = dynamic_cast<NormalFunc *>(call->func)){//调用普通函数
+                        if(!visited.count(normalFunc))
+                            visitFunc(normalFunc, visited);//递归访问
+                        func->usedGlobalVars.insert(normalFunc->usedGlobalVars.begin(), normalFunc->usedGlobalVars.end());
+                        func->writedGlobalVars.insert(normalFunc->writedGlobalVars.begin(), normalFunc->writedGlobalVars.end());//将调用的函数对写入的全局变量加到当前函数中
+                        for(int i = 0; i < normalFunc->args.size(); i++){
+                            if(normalFunc->writed_args[i]){
+                                Var *actualArg = dynamic_cast<Var *>(call->args[i]);
+                                Var *original = actualArg->original;//变量原名
+                                if(original->def == nullptr){//参数
+                                    for(int j = 0; j < func->args.size(); j++){
+                                        if(func->args[j] == original){
+                                            func->writed_args[j] = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if(normalFunc->callLibFunc)
+                            func->callLibFunc = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
+void FunctionAnalysis(CompileUnit &ir){
+    unordered_set<Func *> visited;
+    for(auto func : ir.funcs){
+        if(!visited.count(func)){
+            visitFunc(func, visited);
+        }
+    }
+}
+
+void UserAnalysis(CompileUnit &ir){
+    for(auto instr : ir.global_BB.instrs){
+        instr->clearUser();
+    }
+    for(auto func : ir.funcs){
+        for(auto bb : func->bbs){
+            for(auto instr : bb->instrs){
+                instr->clearUser();
+            }
+        }
+    }
+    for(auto instr : ir.global_BB.instrs){
+        instr->reUser();
+    }
+    for(auto func : ir.funcs){
+        for(auto bb : func->bbs){
+            for(auto instr : bb->instrs){
+                instr->reUser();
+            }
+        }
+    }
+}
+
 
 

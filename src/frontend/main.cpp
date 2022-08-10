@@ -4,7 +4,7 @@
 #include "frontend/ir.h"
 #include "frontend/SysYLexer.h"
 #include "frontend/SysYParser.h"
-#include "frontend/ast_visitor.hpp"
+#include "frontend/ast_visitor.h"
 #include "optimizer/PassManager.h"
 
 using namespace antlr4;
@@ -43,6 +43,8 @@ int main(int argc, const char * argv[]) {
     //中间代码优化
     PassManager passManager(ir);
     passManager.runIRPasses();
+
+    cout << ir << endl;
     
     return 0;
 }

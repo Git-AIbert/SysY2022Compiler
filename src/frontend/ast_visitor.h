@@ -9,6 +9,7 @@
 #include "frontend/SysYBaseVisitor.h"
 #include "frontend/symbol_table.h"
 #include "frontend/ast_value.h"
+#include "optimizer/FrontendPass.h"
 
 class ASTVisitor : public SysYBaseVisitor {
     CompileUnit &ir;

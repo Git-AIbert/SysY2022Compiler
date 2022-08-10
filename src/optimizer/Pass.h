@@ -21,3 +21,13 @@ void CalculateDF(NormalFunc *func, unordered_map<BB *, BB *> &iDom, unordered_ma
 void CalculateDomTree(NormalFunc *func, unordered_map<BB *, BB *> &iDom, unordered_map<BB *, unordered_set<BB *>> &domTree);
 void dfs_compute_domers(BB *bb, unordered_set<BB *> doms, unordered_map<BB *, unordered_set<BB *>> &domTree, unordered_map<BB *, unordered_set<BB *>> &domers);
 void CalculateDomers(NormalFunc *func, unordered_map<BB *, unordered_set<BB *>> &domTree, unordered_map<BB *, unordered_set<BB *>> &domers);
+void AliasAnalasis(CompileUnit &ir);
+void FunctionAnalysis(CompileUnit &ir);
+void UserAnalysis(CompileUnit &ir);
+
+class HashFunc {
+public:
+    int operator()(const VarWriteInstr *A) const {
+        return 0;
+    }
+};

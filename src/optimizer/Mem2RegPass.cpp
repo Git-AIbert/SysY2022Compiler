@@ -54,38 +54,85 @@ void Mem2RegPass::RemoveFromAllocas(int &AllocaIdx) {
     --AllocaIdx;
 }
 
-//只有单个store，将所有的load的值替换为store的值
-void Mem2RegPass::rewriteSingleStoreAlloca(Alloca *alloca){
+//只有单个store，将所有的load的值替换为store的值，如果没有store，将所有的load替换为0
+bool Mem2RegPass::rewriteSingleStoreAlloca(Alloca *alloca){
     StoreInstr *OnlyStore = info.OnlyStore;
-
     Var *var = dynamic_cast<Var *>(alloca->left_value);
-    for(Instr *instr : var->users){
+    IRValue *storeValue = nullptr;
+    if(OnlyStore){
+        storeValue = OnlyStore->value;
+    } else{
+        if(var->isI32())
+            storeValue = ConstPool.getIntConstant(0);
+        else
+            storeValue = ConstPool.getFloatConstant(0);
+    }
+
+    bool dominateAllLoad = true;
+    for(auto it = var->users.begin(); it != var->users.end(); ){
+        Instr *instr = *it;
+        ++it;
         if(instr == OnlyStore) continue;
         Load *load = dynamic_cast<Load *>(instr);
-        IRValue *storeValue = OnlyStore->value;
+
+        if(OnlyStore){
+            BB *load_bb = load->parent, *store_bb = OnlyStore->parent;
+            if(load_bb != store_bb && !domers[load_bb].count(store_bb)){//如果二者在不同基本块，需要保证 load 指令能被 store 支配
+                dominateAllLoad = false;
+                continue;
+            }
+        }
 
         Var *loadVar = dynamic_cast<Var *>(load->left_value);
         loadVar->replaceAllUsesWith(storeValue);
-        load->eraseFromParent();//TODO:内存泄漏
+        load->eraseFromParent();
     }
-    info.OnlyStore->eraseFromParent();
-    alloca->eraseFromParent();
+
+    if(dominateAllLoad){
+        if(OnlyStore)
+            OnlyStore->eraseFromParent();
+        alloca->eraseFromParent();
+    }
+    return dominateAllLoad;
 }
 
 void Mem2RegPass::promoteSingleBlockAlloca(Alloca *alloca){
     Var *var = dynamic_cast<Var *>(alloca->left_value);
     IRValue *storeValue = nullptr;
+    if(var->isI32())
+        storeValue = ConstPool.getIntConstant(0);
+    else
+        storeValue = ConstPool.getFloatConstant(0);
 
-    for(Instr *instr : var->users){
-        if(StoreInstr *storeInstr = dynamic_cast<StoreInstr *>(instr)){
-            storeValue = storeInstr->value;
-            storeInstr->eraseFromParent();
-        } else{
-            if(!storeValue) return;
-            Load *load = dynamic_cast<Load *>(instr);
-            Var *loadVar = dynamic_cast<Var *>(load->left_value);
-            loadVar->replaceAllUsesWith(storeValue);
-            load->eraseFromParent();
+//    for(Instr *instr : var->users){//这里要求user按照指令顺序
+//        if(StoreInstr *storeInstr = dynamic_cast<StoreInstr *>(instr)){
+//            storeValue = storeInstr->value;
+//            storeInstr->eraseFromParent();
+//        } else{
+//            Load *load = dynamic_cast<Load *>(instr);
+//            Var *loadVar = dynamic_cast<Var *>(load->left_value);
+//            loadVar->replaceAllUsesWith(storeValue);
+//            load->eraseFromParent();
+//        }
+//    }
+
+    BB *bb = var->users.start()->parent;//唯一的使用基本块
+    for(auto it = bb->instrs.begin(); it != bb->instrs.end(); ){
+        Instr *instr = *it;
+        ++it;
+        if(auto storeInstr = dynamic_cast<StoreInstr *>(instr)){
+            if(storeInstr->value == var || storeInstr->address == var){
+                storeValue = storeInstr->value;
+                storeInstr->eraseFromParent();
+                continue;
+            }
+        }
+        if(auto load = dynamic_cast<Load *>(instr)){
+            if(load->right_value == var){
+                Var *loadVar = dynamic_cast<Var *>(load->left_value);
+                loadVar->replaceAllUsesWith(storeValue);
+                load->eraseFromParent();
+            }
         }
     }
 
@@ -162,9 +209,8 @@ void Mem2RegPass::RenamePass(NormalFunc *func){
     unordered_map<Var *, IRValue *> values;
     for(int allocaNum = 0; allocaNum != allocas.size(); allocaNum++){
         Var *var = dynamic_cast<Var *>(allocas[allocaNum]->left_value);
-        Type::BasicType basicType = var->type.basic_type;
-        if(basicType == Type::i32)
-            values[var] = ConstPool.getIntConstant(0);//TODO:增加未定义值
+        if(var->isI32())
+            values[var] = ConstPool.getIntConstant(0);
         else
             values[var] = ConstPool.getFloatConstant(0);
     }
@@ -271,6 +317,8 @@ void Mem2RegPass::PromoteMem2Reg(NormalFunc *func){
 
     NumberReversePostorder(func, reversePostorder);
     CalculateIDom(func, reversePostorder, iDom);
+    CalculateDomTree(func, iDom, domTree);
+    CalculateDomers(func, domTree, domers);
     CalculateDF(func, iDom, df);
 
     phiToVarMap.clear();
@@ -286,9 +334,10 @@ void Mem2RegPass::PromoteMem2Reg(NormalFunc *func){
         info.AnalyzeAlloca(alloca);
 
         if(info.OnlyDef){
-            rewriteSingleStoreAlloca(alloca);
-            RemoveFromAllocas(allocaNum);
-            continue;
+            if(rewriteSingleStoreAlloca(alloca)){//如果store不能支配load
+                RemoveFromAllocas(allocaNum);
+                continue;
+            }
         }
 
         if(info.OnlyUsedInOneBlock){
@@ -307,6 +356,7 @@ void Mem2RegPass::PromoteMem2Reg(NormalFunc *func){
 }
 
 void Mem2RegPass::run(CompileUnit &ir) {
+    UserAnalysis(ir);
     for(auto func : ir.funcs){
         PromoteMem2Reg(func);
     }

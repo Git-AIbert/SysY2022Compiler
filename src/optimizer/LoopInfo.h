@@ -24,6 +24,8 @@ struct LoopInfo {
 
     void computeLatchBlocks();
 
+    void computeMemoryWriteInstrs();
+
     void computeLoopInfo(NormalFunc *func, unordered_map<BB *, unordered_set<BB *>> &domTree, unordered_map<BB *, unordered_set<BB *>> &domers);
 
 };

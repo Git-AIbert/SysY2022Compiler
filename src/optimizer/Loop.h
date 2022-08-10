@@ -7,8 +7,9 @@ struct Loop {
     Loop *parent;
     BB *header;
     vector<Loop *> subLoops;
-//    vector<BB *> blocks;
     unordered_set<BB *> blocks;
+    list<StoreInstr *> storeInstrs;
+    list<Call *> calls;
 
     unordered_set<BB *> exitingBlocks;
     unordered_set<BB *> exitBlocks;

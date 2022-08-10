@@ -1,4 +1,4 @@
-#include "frontend/ast_visitor.hpp"
+#include "frontend/ast_visitor.h"
 #include "frontend/ir.h"
 
 #include <variant>
@@ -258,7 +258,9 @@ antlrcpp::Any ASTVisitor::visitCompUnit(SysYParser::CompUnitContext *ctx) {
     continue_target.clear();
 
     register_lib_functions();
-    return visitChildren(ctx);
+    visitChildren(ctx);
+    (new FrontendPass())->run(ir);
+    return nullptr;
 }
 
 antlrcpp::Any ASTVisitor::visitDecl(SysYParser::DeclContext *ctx) {
@@ -324,7 +326,36 @@ antlrcpp::Any ASTVisitor::visitListConstInitVal(SysYParser::ListConstInitValCont
 
 //-----------------------------------------------------------------------------
 void ASTVisitor::dfs_var_init(SysYParser::ListInitvalContext *node, const vector<int> &shape, Var *var){
-    dfs_init(ScalarInitValContext, ListInitvalContext, exp, dfs_var_init, initVal)
+//    dfs_init(ScalarInitValContext, ListInitvalContext, exp, dfs_var_init, initVal)
+    int total_size = 1, child_size = 1;
+    for (size_t i = 0; i < shape.size(); ++i) {
+        total_size *= shape[i];
+        if (i > 0)child_size *= shape[i];
+    }
+    if (total_size == 0)return;
+    vector<int> child_shape = shape;
+    child_shape.erase(child_shape.begin());
+    int cnt = 0;
+    for (auto child: node->initVal()) {
+        if (auto scalar_child = dynamic_cast<SysYParser::ScalarInitValContext *>(child)) {
+            ExpValue expValue = scalar_child->exp()->accept(this);
+            IRValue *conv = dynamic_cast<IRValue *>(expValue.value);
+            if (expValue.is_left_value) { conv = to_right_value(conv); }
+            conv = (this->*typeCast[decl_type])(conv);
+            var->init_value.push_back(conv);
+            ++cnt;
+        }
+        else {
+            auto list_child = dynamic_cast<SysYParser::ListInitvalContext *>(child);
+            dfs_var_init(list_child, child_shape, var);
+            cnt += child_size;
+        }
+    }
+    while (cnt < total_size) {
+        var->init_value.emplace_back(
+                var->isI32() ? (IRValue *) ConstPool.getIntConstant(0) : ConstPool.getFloatConstant(0));
+        ++cnt;
+    }
 }
 
 void ASTVisitor::parse_var_init(Var* var, SysYParser::InitValContext *root){
